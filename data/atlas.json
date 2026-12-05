@@ -86,7 +86,16 @@
           },
           "textStyle": {
             "align": "right"
-          }
+          },
+          "textRuns": [
+            {
+              "start": 0,
+              "end": 306,
+              "style": {
+                "size": 1.6
+              }
+            }
+          ]
         }
       ]
     },
