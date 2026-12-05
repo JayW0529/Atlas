@@ -166,11 +166,16 @@ export function createWarpIntro() {
 }
 
 export function playWarpIntro() {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const intro = createWarpIntro();
+  const root = document.documentElement;
+  const cover = getComputedStyle(root, "::after");
+  const timedOut = cover.animationName === "warp-startup-timeout" && cover.visibility === "hidden";
+  const skipIntro = timedOut || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const intro = skipIntro ? null : createWarpIntro();
+  intro?.draw(0);
+  root.classList.add("warp-ready");
   if (!intro) return;
+
   const started = performance.now();
-  intro.draw(0);
   function frame(now) {
     const elapsed = now - started;
     if (elapsed >= introDuration) {
