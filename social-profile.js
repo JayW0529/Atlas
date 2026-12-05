@@ -1,5 +1,5 @@
 import { el } from "./model.js";
-import { imageSource } from "./api.js";
+import { imageSource } from "./api.js?v=20261205.2";
 import { discordCardMode, socialPlatforms } from "./netlify/state-validation.js";
 
 export function socialProfileName(block) {
@@ -8,7 +8,7 @@ export function socialProfileName(block) {
 
 function socialWebsiteTrigger(attributes, destination, openWebsite, children) {
   if (!openWebsite) {
-    return el("a", { ...attributes, href: destination, target: "_blank", rel: "noopener noreferrer" }, children);
+    return el("span", attributes, children);
   }
   const trigger = el("button", { ...attributes, type: "button", "aria-haspopup": "dialog" }, children);
   trigger.addEventListener("click", () => openWebsite(destination, trigger));

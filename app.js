@@ -1,6 +1,6 @@
 import { playWarpIntro } from "./warp-intro.js";
 import { ROOT, bound, childrenOf, controls, defaultOrbitRadius, defaults, el, getThemes, icon, initialState, newPage, orbitSpeedRange } from "./model.js";
-import { attachEditor, makeSlide } from "./editor.js";
+import { attachEditor, makeSlide } from "./editor.js?v=20261205.2";
 import { makeOrbitLabel, orbitCaption, refreshBlock } from "./appearance.js";
 import { createEffects, setCursorColor } from "./effects.js";
 import { drawOrbitTracks } from "./orbit-tracks.js";
@@ -8,7 +8,7 @@ import { animateOrbitBodies, measureBodies } from "./orbit-motion.js";
 import { configuredOrbitTrack, dragOrbitTrack, sharedOrbitDistances } from "./orbit-paths.js";
 import { orbitAxes, viewPoint, viewRect, viewSize } from "./view-geometry.js";
 import { placeMoon } from "./moon-layout.js";
-import { requestAtlas } from "./api.js";
+import { requestAtlas } from "./api.js?v=20261205.2";
 import { addGalaxyStars } from "./galaxy-stars.js";
 
 const byId = id => document.getElementById(id);
@@ -1032,11 +1032,10 @@ function showSettings() {
   const speedDefault = centerId === ROOT ? state.settings.speed : state.settings.moonSpeed;
   const settingKeys = ["color", ...controls.map(([key]) => key)];
   const fields = el("div");
-  const save = el("button", { type: "submit", className: "primary", text: "Save settings" });
+  const apply = el("button", { type: "submit", className: "primary", text: "Apply" });
   const editMode = el("button", { type: "button", className: "secondary", text: "Edit Mode" });
   const reset = el("button", { type: "button", className: "secondary", text: "Reset" });
-  const status = el("p", { className: "form-status", role: "status" });
-
+  
   function setLineSpeed(line, speed) {
     const { distance, pages } = line;
     const original = originalTracks.get(distance);
@@ -1126,33 +1125,13 @@ function showSettings() {
     }
   }
 
-  async function complete(openEditor) {
-    if (save.disabled) return;
-    save.disabled = true;
-    editMode.disabled = true;
-    reset.disabled = true;
-    fields.inert = true;
-    status.textContent = "";
-    try {
-      applySettings();
-      if (!openEditor) {
-        await persist();
-        showToast("Changes saved.");
-      }
-      ui["settings-dialog"].close();
-      if (openEditor) startEditing();
-      else if (editing && detailId) renderDetail();
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      save.disabled = false;
-      editMode.disabled = false;
-      reset.disabled = false;
-      fields.inert = false;
-    }
+  function complete(openEditor) {
+    applySettings();
+    ui["settings-dialog"].close();
+    if (openEditor || savedVersion !== changeVersion) startEditing();
   }
   const form = el("form", {}, [
-    fields, status, el("div", { className: "form-actions" }, [reset, editMode, save]),
+    fields, el("div", { className: "form-actions" }, [reset, editMode, apply]),
   ]);
   form.addEventListener("submit", event => {
     event.preventDefault();

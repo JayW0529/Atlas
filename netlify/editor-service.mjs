@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { animatedImageBytes, discordInviteCode, mediaMaxBytes, mediaPartBytes, socialFieldLimits, uploadedImageLength, validState } from "./state-validation.js";
+import { animatedImageBytes, discordInviteCode, mediaMaxBytes, mediaPartBytes, portfolioAssetPaths, socialFieldLimits, uploadedImageLength, validState } from "./state-validation.js";
 
 import { discordConnect, DiscordConnectError, refreshDiscordProfiles, syncedDiscordProfile } from "./discord-connect.mjs";
 
@@ -89,7 +89,7 @@ async function readJson(request, limit) {
 }
 
 function github(config, route, options = {}) {
-  return fetch("https://api.github.com/repos/" + config.repository + "/" + route, {
+  return fetch("https://api.github.com/repos/" + config.repository + (route ? "/" + route : ""), {
     method: options.method ?? "GET",
     redirect: "error",
     headers: {
@@ -138,55 +138,86 @@ async function loadState(config) {
 }
 
 async function saveState(config, input) {
-  const { state, revision } = input ?? {};
+  const { state, revision, assets, publishMode } = input ?? {};
+  if (publishMode !== "manual") {
+    throw new EditorError("Reload Atlas to use the latest editor and publish with Save.", 409);
+  }
   if (!validState(state) || !shaPattern.test(revision ?? "")) {
     throw new EditorError("Check orbit settings, page names, and content before saving.", 400);
   }
   const bytes = Buffer.from(JSON.stringify(state, null, 2) + "\n");
   if (bytes.length > maxStateBytes) throw new EditorError("The portfolio data file is too large.", 413);
-  const response = await github(config, "contents/" + stateFile, {
-    method: "PUT",
-    body: {
-      message: "Update Atlas portfolio [skip netlify]",
-      content: bytes.toString("base64"),
-      sha: revision,
-      branch: config.branch,
-    },
-  });
-  checkGithub(response);
-  const saved = await response.json();
-  if (!shaPattern.test(saved.content?.sha ?? "")) throw new EditorError("GitHub did not return the saved revision.", 503);
-  return { revision: saved.content.sha };
+  return publishState(config, state, assets, bytes, revision);
 }
 
-async function saveImage(config, source) {
+async function gitObject(config, route, method, body) {
+  const response = await github(config, route, { method, body });
+  checkGithub(response);
+  return response.json();
+}
+
+async function publishState(config, state, assets, bytes, previousRevision) {
+  if (!assets || typeof assets !== "object" || Array.isArray(assets)) {
+    throw new EditorError("Atlas could not verify the files in this save.", 400);
+  }
+  const referenced = portfolioAssetPaths(state);
+  const entries = Object.entries(assets).map(([src, ticket]) => {
+    const match = typeof ticket === "string" && /^([a-f0-9]{40})\.([a-f0-9]{64})$/.exec(ticket);
+    if (!referenced.has(src) || !match || !timingSafeEqual(
+      Buffer.from(match[2], "hex"), Buffer.from(signature(config, "asset:" + src + ":" + match[1]), "hex"),
+    )) {
+      throw new EditorError("Atlas could not verify an uploaded file. Upload it again.", 400);
+    }
+    return { path: src.slice(2), mode: "100644", type: "blob", sha: match[1] };
+  });
+  const branch = config.branch ?? (await gitObject(config, "")).default_branch;
+  if (typeof branch !== "string" || !branch) throw new EditorError("GitHub didn't return the publishing branch.", 503);
+  const ref = "heads/" + branch.split("/").map(encodeURIComponent).join("/");
+  const revision = createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+  entries.push({ path: stateFile, mode: "100644", type: "blob", content: bytes.toString("utf8") });
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const head = (await gitObject(config, "git/ref/" + ref)).object?.sha;
+    if (!shaPattern.test(head ?? "")) throw new EditorError("GitHub didn't return the current commit.", 503);
+    const current = await gitObject(config, contents({ ...config, branch: head }, stateFile));
+    if (current.sha === revision) return { revision };
+    if (current.sha !== previousRevision) {
+      throw new EditorError("The portfolio was changed elsewhere. Copy your edits before reloading.", 409);
+    }
+    const base = await gitObject(config, "git/commits/" + head);
+    const tree = await gitObject(config, "git/trees", "POST", { base_tree: base.tree.sha, tree: entries });
+    const commit = await gitObject(config, "git/commits", "POST", {
+      message: "Update Atlas portfolio [skip netlify]", tree: tree.sha, parents: [head],
+    });
+    if (!shaPattern.test(commit.sha ?? "")) throw new EditorError("GitHub didn't return the saved commit.", 503);
+    const updated = await github(config, "git/refs/" + ref, {
+      method: "PATCH", body: { sha: commit.sha, force: false },
+    });
+    if (updated.ok) return { revision };
+    if (updated.status !== 409 && updated.status !== 422) checkGithub(updated);
+  }
+  throw new EditorError("The publishing branch is changing. Try Save again in a moment.", 409);
+}
+
+async function saveImage(config, source, stage) {
   const image = typeof source === "string" && source.length <= uploadedImageLength && imagePattern.exec(source);
   if (!image) throw new EditorError("Choose a JPG, PNG, WebP, or GIF image under 2 MB.", 400);
   const bytes = Buffer.from(image[2], "base64");
   if (bytes.length > animatedImageBytes) throw new EditorError("Choose an image under 2 MB.", 413);
   const extension = image[1] === "jpeg" ? "jpg" : image[1];
-  return saveAsset(config, "uploads", extension, bytes);
+  return saveAsset(config, "uploads", extension, bytes, stage);
 }
 
-async function saveAsset(config, folder, extension, bytes) {
+async function saveAsset(config, folder, extension, bytes, stage) {
   const hash = createHash("sha256").update(bytes).digest("hex");
   const file = "assets/" + folder + "/" + hash + "." + extension;
-  const check = () => github(config, contents(config, file), { accept: "application/vnd.github.object+json" });
-  const existing = await check();
-  if (existing.status === 404) {
-    const uploaded = await github(config, "contents/" + file, {
-      method: "PUT",
-      body: { message: "Add Atlas portfolio " + (folder === "media" ? "media" : "image") + " [skip netlify]",
-        content: bytes.toString("base64"), branch: config.branch },
-    });
-    if (!uploaded.ok) {
-      const conflict = uploaded.status === 409 || uploaded.status === 422;
-      if (!conflict || !(await check()).ok) checkGithub(uploaded);
-    }
-  } else {
-    checkGithub(existing);
-  }
-  return { src: "./" + file };
+  if (!stage) throw new EditorError("Reload Atlas to upload files with the latest editor.", 409);
+  const src = "./" + file;
+  const { sha } = await gitObject(config, "git/blobs", "POST", {
+    content: bytes.toString("base64"), encoding: "base64",
+  });
+  if (!shaPattern.test(sha ?? "")) throw new EditorError("GitHub did not accept the uploaded file.", 503);
+  return { src, ticket: sha + "." + signature(config, "asset:" + src + ":" + sha) };
 }
 
 function validMediaFormat(bytes, extension) {
@@ -249,7 +280,7 @@ async function writeMedia(config, input) {
   }));
   const bytes = Buffer.concat(buffers);
   if (!validMediaFormat(bytes, extension)) throw new EditorError("This file does not match its MP3 or MP4 extension.", 400);
-  return saveAsset(config, "media", extension, bytes);
+  return saveAsset(config, "media", extension, bytes, input.stage === true);
 }
 
 async function discordAvatar(guild) {
@@ -331,7 +362,7 @@ export async function handleEditor(request, resource) {
         return json({ error: "That editor password didn't match." }, 401, cors);
       }
       const portfolio = await loadState(config);
-      return json({ ...portfolio, session: issueSession(config) }, 200, cors);
+      return json({ ...portfolio, publishMode: "manual", session: issueSession(config) }, 200, cors);
     }
     if (resource === "discord-profile" && request.method === "GET") {
       const id = new URL(request.url).searchParams.get("id");
@@ -350,7 +381,7 @@ export async function handleEditor(request, resource) {
       return json(await discordProfile(input), 200, cors);
     }
     if (resource === "state" && request.method === "PUT") {
-      return json(await saveState(config, await readJson(request, maxStateBytes + 512)), 200, cors);
+      return json(await saveState(config, await readJson(request, maxStateBytes + 1_048_576)), 200, cors);
     }
     if (resource === "media" && request.method === "POST") {
       const input = await readJson(request, Math.ceil(mediaPartBytes / 3) * 4 + 128);
@@ -358,7 +389,7 @@ export async function handleEditor(request, resource) {
     }
     if (resource === "images" && request.method === "POST") {
       const input = await readJson(request, uploadedImageLength + 64);
-      return json(await saveImage(config, input?.src), 200, cors);
+      return json(await saveImage(config, input?.src, input?.stage === true), 200, cors);
     }
     return json({ error: "This editor route is unavailable." }, 404, cors);
   } catch (error) {

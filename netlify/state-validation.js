@@ -103,6 +103,21 @@ export function discordCardMode(block) {
   return block.discordMode ?? (discordInviteCode(block.linkUrl) ? "server" : "personal");
 }
 
+export function portfolioAssetPaths(state) {
+  const paths = new Set();
+  for (const page of state.pages) {
+    for (const block of page.blocks) {
+      const images = block.type === "social" ? [block.avatar, block.banner, block.qrCode] :
+        block.type === "image" ? [block.src] : [];
+      for (const src of images) {
+        if (storedImagePath.test(src)) paths.add(src);
+      }
+      if ((block.type === "audio" || block.type === "video") && storedMediaPath.test(block.src)) paths.add(block.src);
+    }
+  }
+  return paths;
+}
+
 function validImageSource(src) {
   return imageAssets.has(src) || (shortText(src, imageLength) &&
     (imageDataPattern.test(src) || storedImagePath.test(src)));
@@ -115,12 +130,15 @@ function validSocialProfile(block) {
     Object.entries(socialFieldLimits).every(([key, max]) => block[key] === undefined || shortText(block[key], max)) &&
     validImageLink(block.linkUrl) &&
     (block.instagramEmbed === undefined || typeof block.instagramEmbed === "boolean") &&
+    (block.backgroundOpacity === undefined || limit(block.backgroundOpacity, 0, 1)) &&
     (block.discordMode === undefined || ["personal", "server"].includes(block.discordMode)) &&
     (block.profileAnimation === undefined || typeof block.profileAnimation === "boolean") &&
     (block.discordConnection === undefined ||
       (block.platform === "discord" && discordCardMode(block) === "personal" && validDiscordConnection(block.discordConnection))) &&
     (block.avatar === undefined || validImageSource(block.avatar)) &&
     (block.banner === undefined || validImageSource(block.banner)) &&
+    (block.avatarOverride === undefined || typeof block.avatarOverride === "boolean") &&
+    (block.bannerOverride === undefined || typeof block.bannerOverride === "boolean") &&
     (block.qrCode === undefined || validImageSource(block.qrCode));
 }
 

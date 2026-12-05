@@ -1,5 +1,5 @@
 import { upgradeState } from "./model.js";
-import { mediaMaxBytes, mediaPartBytes, portfolioAssetPaths, validState } from "./netlify/state-validation.js";
+import { mediaMaxBytes, mediaPartBytes, validState } from "./netlify/state-validation.js";
 
 let editorSession = null;
 let pendingWrite = Promise.resolve();
@@ -108,8 +108,11 @@ async function unlock(body) {
   if (!response.ok) return response;
   const result = await response.json();
   if (!sessionPattern.test(result.session ?? "")) throw new Error("Netlify didn't return an editor session.");
+  if (result.publishMode !== "manual") {
+    return json({ error: "Wait for Netlify to publish the matching Atlas update, then unlock again." }, 503);
+  }
   const state = checkedState(result.state);
-  editorSession = { host, token: result.session, publishMode: result.publishMode };
+  editorSession = { host, token: result.session };
   return json({ state, revision: result.revision, signedIn: true });
 }
 
@@ -149,15 +152,14 @@ export async function requestAtlas(resource, { method = "GET", body } = {}) {
     if ((resource === "state" && method === "PUT") || (["images", "media"].includes(resource) && method === "POST")) {
       const session = editorSession;
       if (!session) return json({ error: "Open Settings and enter your editor password." }, 401);
-      if (session.publishMode !== "batch") {
-        return json({ error: "Wait for Netlify to publish the matching editor service, then unlock again." }, 503);
-      }
       const task = pendingWrite.then(async () => {
         if (resource === "images") return write(resource, method, { ...body, stage: true }, session);
         if (resource !== "state") return write(resource, method, body, session);
-        const referenced = portfolioAssetPaths(body.state);
+        const referenced = new Set(body.state.pages.flatMap(page =>
+          page.blocks.flatMap(({ src, avatar, banner, qrCode }) => [src, avatar, banner, qrCode]),
+        ));
         const assets = Object.fromEntries([...stagedAssets].filter(([src]) => referenced.has(src)));
-        const response = await write(resource, method, { ...body, assets }, session);
+        const response = await write(resource, method, { ...body, publishMode: "manual", assets }, session);
         if (response.ok) stagedAssets.clear();
         return response;
       });

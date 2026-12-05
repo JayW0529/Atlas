@@ -141,7 +141,7 @@ body.settings-preview .detail { visibility: hidden; }
 .compact-orbit .central .body-label > small:not(.satellite-view-caption), .satellite-view-caption { display: none; }
 .compact-orbit .satellite-view-caption { display: block; }
 .admin-tools {
-  position: fixed; z-index: 8; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px;
+  position: fixed; z-index: 8; right: 74px; bottom: 20px; display: flex; align-items: center; gap: 10px;
   padding: 5px 5px 5px 12px; border: 1px solid #b7a0f443; border-radius: 12px;
   background: #1a132dcc; backdrop-filter: blur(10px); color: #ded0ef; font-size: .82rem;
 }
@@ -322,7 +322,7 @@ body.settings-preview .detail { visibility: hidden; }
 .outline-toggle { display: flex; align-items: center; gap: 6px; }
 .outline-toggle input { accent-color: #b39bf7; }
 .slide-block img {
-  width: 100%; height: 100%; display: block; background: #251e3d;
+  width: 100%; height: 100%; display: block;
 }
 
 .slide-block[data-type=social] { container-type: size; }
@@ -403,7 +403,9 @@ body.settings-preview .detail { visibility: hidden; }
 .discord-profile-banner img { display: block; object-fit: cover; object-position: 50% 45%; opacity: .80; }
 .atlas-discord-banner::before {
   content: ""; position: absolute; inset: 0;
-  background: url("./assets/discord-atlas-banner.webp") 67% center / cover no-repeat;
+  background:
+    url("./assets/discord-atlas-banner.webp?v=20261205.2") 67% center / cover no-repeat,
+    radial-gradient(ellipse at 69% 65%, #ac77db, #382152 50%, #141221 90%);
   opacity: calc(.80 * var(--social-background-opacity, 1));
 }
 .discord-profile-banner::after {
@@ -439,8 +441,9 @@ body.settings-preview .detail { visibility: hidden; }
 .social-card .social-avatar {
   --avatar-size: clamp(17px, min(18cqw, 28cqh), 48px);
   display: grid; place-items: center; width: var(--avatar-size); height: var(--avatar-size);
-  border-radius: 50%; object-fit: cover; background: #362652; color: var(--social-accent); font-weight: 750;
+  border-radius: 50%; object-fit: cover; color: var(--social-accent); font-weight: 750;
 }
+.social-card span.social-avatar { background: #362652; }
 .social-name, .social-handle { display: block; }
 .social-name { font-size: 1.15em; }
 .social-handle, .social-followers, .social-signature { display: block; color: #ded3eb; }
@@ -644,7 +647,7 @@ dialog {
   .corner-back, .corner-settings { right: 13px; }
   .corner-back { top: 13px; }
   .corner-settings, .admin-tools { bottom: 13px; }
-  .admin-tools { left: 13px; }
+  .admin-tools { right: 67px; }
   .body { padding-inline: 5px; }
   .body-label small { font-size: .55rem; }
   .detail { --orb-size: min(calc(var(--view-height) - 24px), calc(var(--view-width) - 24px)); }
