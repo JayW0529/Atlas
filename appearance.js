@@ -1,5 +1,5 @@
 import { ROOT, bound, el, getThemes, icon } from "./model.js";
-import { circleBand, contourFor, flowText } from "./shape-flow.js";
+import { contourFor, flowText } from "./shape-flow.js";
 import { blockLineSpacing, blockTextDefaults, changeTextDefault, lineSpacings, textFonts as fonts, textRuns, textSegments } from "./text-runs.js";
 import { paintEdgeFeather } from "./edge-feather.js";
 import { viewPoint, viewRect } from "./view-geometry.js";
@@ -16,6 +16,7 @@ const orbitIcons = {
 const newOutline = () => [[0, 0], [100, 0], [100, 100], [0, 100]];
 const svgNamespace = "http://www.w3.org/2000/svg";
 const blockDesigns = new WeakMap();
+const inlineLayouts = new WeakMap();
 const pendingBlocks = new Set();
 let blockFrame = 0;
 let measurementCanvas;
@@ -80,32 +81,6 @@ export function keepTextBoxInPage(box, preview) {
   box.y = (circle.y + dy * scale) / height * 100 - box.h / 2;
 }
 
-export function inlineTextBounds(element) {
-  const circle = blockCircle(element);
-  const width = element.clientWidth;
-  const height = element.clientHeight;
-  const padding = Math.min(3, width / 4, height / 4);
-  const fallback = { left: padding, top: padding, width: width - 2 * padding, height: height - 2 * padding };
-  if (!circle) return fallback;
-
-  const minY = Math.max(padding, circle.y - circle.radius);
-  const maxY = Math.min(height - padding, circle.y + circle.radius);
-  if (maxY <= minY) return fallback;
-  let best;
-  for (const fraction of [1, .875, .75, .625, .5, .375, .25]) {
-    const rowHeight = (maxY - minY) * fraction;
-    const top = bound(circle.y - rowHeight / 2, minY, maxY - rowHeight);
-    const band = circleBand(circle, top, top + rowHeight);
-    if (!band) continue;
-    const left = Math.max(padding, band[0]);
-    const room = Math.min(width - padding, band[1]) - left;
-    if (room > 0 && (!best || room * rowHeight > best.width * best.height)) {
-      best = { left, top, width: room, height: rowHeight };
-    }
-  }
-  return best ?? fallback;
-}
-
 export function appendTextSpans(target, content, runs, { start = 0, end = content.length, defaults, unit }) {
   for (const part of textSegments(runs, start, end)) {
     const style = { ...defaults, ...part.style };
@@ -137,7 +112,8 @@ function paintBlock(element) {
   const text = surface.querySelector(".slide-text");
   const source = text.querySelector(".shape-source");
   const lines = text.querySelector(".shape-lines");
-  const value = block.content || (element.dataset.block ? "Type in the text box." : "");
+  const inlineLayout = inlineLayouts.get(element);
+  const value = block.content || (!inlineLayout && element.dataset.block ? "Type in the text box." : "");
   source.textContent = value;
   const fontSize = Number.parseFloat(getComputedStyle(text).fontSize);
   if (!fontSize) return;
@@ -169,18 +145,40 @@ function paintBlock(element) {
       return total;
     },
   });
-  lines.style.fontSize = layout.size + "px";
-  lines.replaceChildren(...layout.rows.map(row => {
-    const line = el("span", { className: "shape-line" });
-    line.style.left = row.x + "px";
-    line.style.top = row.y + "px";
-    line.style.width = row.width + "px";
-    line.style.lineHeight = row.height + "px";
-    appendTextSpans(line, value, runs, {
-      start: row.start, end: row.end, defaults, unit: layout.size,
-    });
-    return line;
-  }));
+  const drawRows = () => {
+    lines.style.fontSize = layout.size + "px";
+    lines.replaceChildren(...layout.rows.map((row, index) => {
+      const line = el("span", { className: "shape-line" });
+      line.style.left = row.x + "px";
+      line.style.top = row.y + "px";
+      line.style.width = row.width + "px";
+      line.style.lineHeight = row.height + "px";
+      appendTextSpans(line, value, runs, {
+        start: row.start, end: row.end, defaults, unit: layout.size,
+      });
+      if (inlineLayout) {
+        // Preserve the source spaces and newlines between separately positioned rows.
+        const gap = value.slice(row.end, layout.rows[index + 1]?.start ?? value.length);
+        if (gap) line.append(el("span", { className: "inline-text-gap", text: gap }));
+        if (row.start === row.end) line.append(el("br"));
+      }
+      return line;
+    }));
+    if (inlineLayout && !layout.rows.length) {
+      lines.append(value ? el("span", { className: "inline-text-gap", text: value }) : el("br"));
+    }
+  };
+  if (inlineLayout) inlineLayout(drawRows);
+  else drawRows();
+}
+
+export function editTextFlow(element, render, signal) {
+  inlineLayouts.set(element, render);
+  signal.addEventListener("abort", () => inlineLayouts.delete(element), { once: true });
+  return () => {
+    pendingBlocks.delete(element);
+    paintBlock(element);
+  };
 }
 
 export function refreshBlock(element) {

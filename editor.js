@@ -332,7 +332,7 @@ export function attachEditor(page, preview, panel, {
     enabled[(index + direction + enabled.length) % enabled.length]?.focus();
   });
 
-  function editInBox(element, block) {
+  function editInBox(element, block, point) {
     if (block.type !== "text") return;
     if (inlineBlock === block && inlineEditor) {
       inlineEditor.focus();
@@ -342,9 +342,8 @@ export function attachEditor(page, preview, panel, {
     selectBlock(element, block);
     inlineBlock = block;
     inlineEditor = openInlineText(element, block, {
-      signal,
+      signal, point,
       onChange: () => {
-        refreshBlock(element);
         const field = inspector.querySelector("[data-editor-text]");
         if (field) field.value = block.content;
         markDirty();
@@ -369,7 +368,9 @@ export function attachEditor(page, preview, panel, {
       if (!event.target.closest(".inline-text")) openBlockMenu(event, element, block);
     });
     element.addEventListener("dblclick", event => {
-      if (block.type === "text" && !event.target.closest(".inline-text, .resize-handle")) editInBox(element, block);
+      if (block.type === "text" && !event.target.closest(".inline-text, .resize-handle")) {
+        editInBox(element, block, { x: event.clientX, y: event.clientY });
+      }
     });
     element.addEventListener("pointerdown", event => {
       if (event.button !== 0 || event.target.closest(".inline-text")) return;

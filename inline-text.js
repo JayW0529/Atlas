@@ -1,7 +1,7 @@
 import { bound, el } from "./model.js";
-import { appendTextSpans, inlineTextBounds, refreshBlock } from "./appearance.js";
+import { editTextFlow, refreshBlock } from "./appearance.js";
 import {
-  baseLineHeight, blockLineSpacing, blockTextDefaults, formatTextRange,
+  blockTextDefaults, formatTextRange,
   limitText, replaceBlockText, textFonts, textLimit, textRuns, textSegments,
 } from "./text-runs.js";
 
@@ -11,7 +11,8 @@ function offsetsOf(editable, range) {
   prefix.setStart(editable, 0);
   prefix.setEnd(range.startContainer, range.startOffset);
   const start = prefix.toString().length;
-  return { start, end: start + range.toString().length };
+  prefix.setEnd(range.endContainer, range.endOffset);
+  return { start, end: prefix.toString().length };
 }
 
 function currentRange() {
@@ -23,40 +24,39 @@ function boundaryAt(root, offset) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let node = walker.nextNode();
   while (node) {
-    if (offset <= node.length) return [node, offset];
+    const gap = node.parentElement.classList.contains("inline-text-gap");
+    if (offset < node.length || (offset === node.length && !gap)) return [node, offset];
     offset -= node.length;
     node = walker.nextNode();
   }
-  return [root, root.childNodes.length];
+  const line = root.lastElementChild;
+  if (!line?.classList.contains("shape-line")) return [root, root.childNodes.length];
+  const end = line.childNodes.length - (line.lastChild?.nodeName === "BR" ? 1 : 0);
+  return [line, end];
 }
 
-function restoreSelection(editable, { start, end }) {
+function selectionOffsets(editable) {
+  const range = currentRange();
+  const offsets = offsetsOf(editable, range);
+  if (!offsets) return null;
   const selection = document.getSelection();
-  if (!selection) return;
-  const range = document.createRange();
-  range.setStart(...boundaryAt(editable, start));
-  range.setEnd(...boundaryAt(editable, end));
-  selection.removeAllRanges();
-  selection.addRange(range);
+  return { ...offsets, backwards: !range.collapsed &&
+    selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset };
 }
 
-export function openInlineText(element, block, { onChange, onClose, signal }) {
+function restoreSelection(editable, { start, end, backwards }) {
+  const selection = document.getSelection();
+  const first = boundaryAt(editable, start);
+  const last = boundaryAt(editable, end);
+  selection.setBaseAndExtent(...(backwards ? last : first), ...(backwards ? first : last));
+}
+
+export function openInlineText(element, block, { onChange, onClose, signal, point }) {
   const controller = new AbortController();
   const events = { signal: controller.signal };
-  const text = element.querySelector(".slide-text");
+  const editable = element.querySelector(".shape-lines");
+  const source = element.querySelector(".shape-source");
   const defaults = blockTextDefaults(block);
-  const unit = Number.parseFloat(getComputedStyle(text).fontSize) / defaults.size;
-  const editable = el("div", {
-    className: "inline-text", contenteditable: "plaintext-only", role: "textbox",
-    "aria-label": "Edit text in box", "aria-multiline": "true",
-  });
-  for (const [name, value] of Object.entries(inlineTextBounds(element))) editable.style[name] = value + "px";
-  Object.assign(editable.style, {
-    fontFamily: textFonts[defaults.font][1], color: defaults.color,
-    fontSize: unit * defaults.size + "px", fontWeight: defaults.bold ? "700" : "400",
-    fontStyle: defaults.italic ? "italic" : "normal", textAlign: block.textStyle?.align ?? "left",
-    lineHeight: String(baseLineHeight * blockLineSpacing(block)),
-  });
 
   const tools = el("div", {
     className: "inline-text-tools", role: "group", popover: "manual", "aria-label": "Selected text formatting",
@@ -78,13 +78,47 @@ export function openInlineText(element, block, { onChange, onClose, signal }) {
   let selected = null;
   let beforeInput = null;
   let composing = false;
+  let compositionText = "";
+  let pointerSelecting = false;
+
+  let nextSelection;
+  const undo = [];
+  const redo = [];
+
+  const reflow = editTextFlow(element, draw => {
+    if (composing) return;
+    const offsets = nextSelection ?? selectionOffsets(editable);
+    draw();
+    if (offsets) restoreSelection(editable, offsets);
+  }, controller.signal);
 
   function paint(offsets) {
-    editable.replaceChildren();
-    editable.dataset.empty = String(!block.content);
-    appendTextSpans(editable, block.content, textRuns(block), { defaults, unit });
-    if (!block.content || block.content.endsWith("\n")) editable.append(document.createElement("br"));
-    if (offsets) restoreSelection(editable, offsets);
+    nextSelection = offsets;
+    reflow();
+    nextSelection = null;
+  }
+
+  function snapshot(offsets = selectionOffsets(editable)) {
+    return { content: block.content, runs: block.textRuns, offsets };
+  }
+
+  function remember(previous) {
+    undo.push(previous);
+    if (undo.length > 60) undo.shift();
+    redo.length = 0;
+  }
+
+  function restoreHistory(older) {
+    const from = older ? undo : redo;
+    if (!from.length) return;
+    const previous = from.pop();
+    (older ? redo : undo).push(snapshot());
+    block.content = previous.content;
+    if (previous.runs) block.textRuns = previous.runs;
+    else delete block.textRuns;
+    paint(previous.offsets);
+    onChange();
+    showTools();
   }
 
   function hideTools() {
@@ -92,9 +126,9 @@ export function openInlineText(element, block, { onChange, onClose, signal }) {
   }
 
   function showTools() {
-    if (tools.matches(":focus-within")) return;
+    if (pointerSelecting || tools.matches(":focus-within")) return;
     const range = currentRange();
-    selected = offsetsOf(editable, range);
+    selected = selectionOffsets(editable);
     if (composing || !selected || selected.start === selected.end) {
       hideTools();
       return;
@@ -127,6 +161,7 @@ export function openInlineText(element, block, { onChange, onClose, signal }) {
   function format(key, value) {
     if (!selected || selected.start >= selected.end || selected.end > block.content.length) return;
     const range = selected;
+    remember(snapshot(range));
     formatTextRange(block, range.start, range.end, key, value);
     editable.focus({ preventScroll: true });
     paint(range);
@@ -143,53 +178,108 @@ export function openInlineText(element, block, { onChange, onClose, signal }) {
   }
   tools.addEventListener("click", event => event.stopPropagation(), events);
 
-  function insert(value) {
-    const range = offsetsOf(editable, currentRange()) ?? { start: block.content.length, end: block.content.length };
+  function insert(value, range = selectionOffsets(editable) ?? { start: block.content.length, end: block.content.length }, previousSelection) {
     const clean = value.replace(/\r\n?/g, "\n").replace(/\0/g, "");
     const capacity = Math.max(0, textLimit - block.content.length + range.end - range.start);
     const inserted = clean.slice(0, capacity).replace(/[\uD800-\uDBFF]$/u, "");
+    const previous = snapshot(previousSelection);
     const changed = replaceBlockText(block, block.content.slice(0, range.start) + inserted + block.content.slice(range.end), range);
     const end = range.start + inserted.length;
+    if (changed) remember(previous);
     paint({ start: end, end });
     if (changed) onChange();
   }
 
   editable.addEventListener("beforeinput", event => {
     if (composing || event.isComposing) return;
-    if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
+    const type = event.inputType;
+    const range = offsetsOf(editable, event.getTargetRanges?.()[0]) ?? selectionOffsets(editable);
+    beforeInput = range;
+    if (!event.cancelable) return;
+
+    if (type === "historyUndo" || type === "historyRedo") {
       event.preventDefault();
-      insert("\n");
+      restoreHistory(type === "historyUndo");
+      beforeInput = null;
       return;
     }
-    beforeInput = offsetsOf(editable, event.getTargetRanges?.()?.[0] ?? currentRange());
+    if (type === "insertParagraph" || type === "insertLineBreak") {
+      event.preventDefault();
+      insert("\n", range ?? undefined);
+    } else if ((type === "insertText" || type === "insertReplacementText") && event.data !== null) {
+      event.preventDefault();
+      insert(event.data, range ?? undefined);
+    } else if (type.startsWith("delete") && range && range.start !== range.end) {
+      event.preventDefault();
+      insert("", range);
+    }
+    if (event.defaultPrevented) beforeInput = null;
   }, events);
   editable.addEventListener("paste", event => {
     event.preventDefault();
     insert(event.clipboardData?.getData("text/plain") ?? "");
   }, events);
+  for (const type of ["copy", "cut"]) {
+    editable.addEventListener(type, event => {
+      const range = selectionOffsets(editable);
+      if (!range || range.start === range.end || !event.clipboardData) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", block.content.slice(range.start, range.end));
+      if (type === "cut") insert("", range);
+    }, events);
+  }
   editable.addEventListener("compositionstart", () => {
-    beforeInput = offsetsOf(editable, currentRange());
+    beforeInput = selectionOffsets(editable);
     composing = true;
+    compositionText = "";
     hideTools();
   }, events);
-  editable.addEventListener("compositionend", () => {
-    composing = false;
-    syncText();
+  editable.addEventListener("compositionupdate", event => {
+    compositionText = event.data;
   }, events);
+  function finishComposition(value) {
+    const range = beforeInput;
+    beforeInput = null;
+    composing = false;
+    // Native composition can move DOM nodes across the positioned rows. Commit to the original text range.
+    if (value) insert(value, range ?? undefined, range);
+    else paint(range);
+  }
+  editable.addEventListener("compositionend", event => finishComposition(event.data), events);
   function syncText() {
     const value = limitText(editable.textContent);
-    const range = offsetsOf(editable, currentRange());
-    const styled = Boolean(block.textRuns?.length) || defaults.underline;
-    if (replaceBlockText(block, value, beforeInput)) {
-      if (styled || editable.textContent !== value || !value) paint(range);
-      else editable.dataset.empty = "false";
-      onChange();
-    }
+    const previous = snapshot(beforeInput);
+    const range = selectionOffsets(editable);
+    const changed = replaceBlockText(block, value, beforeInput);
+    if (changed) remember(previous);
+    paint(range);
+    if (changed) onChange();
     beforeInput = null;
   }
   editable.addEventListener("input", event => {
     if (!composing && !event.isComposing) syncText();
   }, events);
+  editable.addEventListener("keydown", event => {
+    if (composing || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    restoreHistory(key === "z" && !event.shiftKey);
+  }, events);
+  editable.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    pointerSelecting = true;
+    hideTools();
+  }, events);
+  function finishSelection() {
+    if (!pointerSelecting) return;
+    pointerSelecting = false;
+    requestAnimationFrame(() => {
+      if (!controller.signal.aborted) showTools();
+    });
+  }
+  document.addEventListener("pointerup", finishSelection, events);
+  document.addEventListener("pointercancel", finishSelection, events);
   document.addEventListener("selectionchange", showTools, events);
   document.addEventListener("focusin", event => {
     if (!editable.contains(event.target) && !tools.contains(event.target)) close();
@@ -207,11 +297,14 @@ export function openInlineText(element, block, { onChange, onClose, signal }) {
 
   function close() {
     if (controller.signal.aborted) return;
-    if (composing) syncText();
+    if (composing) finishComposition(compositionText);
     controller.abort();
     hideTools();
     tools.remove();
-    editable.remove();
+    editable.classList.remove("inline-text");
+    for (const attribute of ["contenteditable", "role", "aria-label", "aria-multiline"]) editable.removeAttribute(attribute);
+    editable.setAttribute("aria-hidden", "true");
+    source.removeAttribute("aria-hidden");
     element.classList.remove("is-editing-text");
     refreshBlock(element);
     onClose();
@@ -220,8 +313,20 @@ export function openInlineText(element, block, { onChange, onClose, signal }) {
   signal?.addEventListener("abort", close, { once: true, signal: controller.signal });
   element.closest(".detail").append(tools);
   element.classList.add("is-editing-text");
-  element.append(editable);
+  editable.classList.add("inline-text");
+  editable.setAttribute("contenteditable", "plaintext-only");
+  editable.setAttribute("role", "textbox");
+  editable.setAttribute("aria-label", "Edit text in box");
+  editable.setAttribute("aria-multiline", "true");
+  editable.removeAttribute("aria-hidden");
+  source.setAttribute("aria-hidden", "true");
+  paint();
   editable.focus({ preventScroll: true });
-  paint({ start: block.content.length, end: block.content.length });
+  const caret = point && document.caretPositionFromPoint?.(point.x, point.y);
+  if (caret && editable.contains(caret.offsetNode)) {
+    document.getSelection().collapse(caret.offsetNode, caret.offset);
+  } else {
+    restoreSelection(editable, { start: block.content.length, end: block.content.length });
+  }
   return { close, focus: () => editable.focus({ preventScroll: true }) };
 }
