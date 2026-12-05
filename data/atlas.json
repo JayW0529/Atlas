@@ -243,7 +243,8 @@
           "name": "JayW",
           "handle": "jayw_97_",
           "linkUrl": "https://discord.com/users/428999320683937802",
-          "avatar": "./assets/uploads/b12526852d2d8059bdd304579ffcd0a394deccec909e82d975c4e5790fcdc167.webp"
+          "avatar": "./assets/uploads/b12526852d2d8059bdd304579ffcd0a394deccec909e82d975c4e5790fcdc167.webp",
+          "backgroundOpacity": 1
         }
       ],
       "orbit": {
