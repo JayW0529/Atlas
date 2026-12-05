@@ -19,7 +19,8 @@
       "theme": 4,
       "orbitLabel": {
         "caption": "ABOUT ME",
-        "icon": "sparkle"
+        "icon": "sparkle",
+        "opacity": 1
       },
       "blocks": []
     },
