@@ -237,13 +237,12 @@
             "w": 60,
             "h": 36
           },
-          "platform": "discord",
+          "platform": "wechat",
           "instagramEmbed": true,
           "discordMode": "personal",
           "name": "JayW",
           "handle": "jayw_97_",
           "linkUrl": "https://discord.com/users/428999320683937802",
-          "discordConnection": "f135129536ba930cba988b1a03a798ac",
           "avatar": "./assets/uploads/b12526852d2d8059bdd304579ffcd0a394deccec909e82d975c4e5790fcdc167.webp"
         }
       ],
