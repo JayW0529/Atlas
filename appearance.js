@@ -1,18 +1,8 @@
 import { ROOT, bound, el, getThemes, icon } from "./model.js";
-import { contourFor, flowText } from "./shape-flow.js";
+import { circleBand, contourFor, flowText } from "./shape-flow.js";
+import { blockLineSpacing, blockTextDefaults, changeTextDefault, lineSpacings, textFonts as fonts, textRuns, textSegments } from "./text-runs.js";
 import { paintEdgeFeather } from "./edge-feather.js";
 import { viewPoint, viewRect } from "./view-geometry.js";
-
-const fonts = {
-  segoe: ['Segoe UI', '"Segoe UI", system-ui, sans-serif'],
-  arial: ['Arial', 'Arial, sans-serif'],
-  verdana: ['Verdana', 'Verdana, sans-serif'],
-  trebuchet: ['Trebuchet MS', '"Trebuchet MS", sans-serif'],
-  georgia: ['Georgia', 'Georgia, serif'],
-  times: ['Times New Roman', '"Times New Roman", serif'],
-  palatino: ['Palatino Linotype', '"Palatino Linotype", Palatino, serif'],
-  courier: ['Courier New', '"Courier New", monospace'],
-};
 
 const shapes = {
   rectangle: "Rectangle", rounded: "Rounded rectangle", ellipse: "Ellipse", circle: "Circle",
@@ -62,6 +52,70 @@ function paintOutline(element, block, contour) {
   return width;
 }
 
+function pageCircle(preview) {
+  const x = preview.clientWidth / 2;
+  const y = preview.clientHeight / 2;
+  const inset = Number.parseFloat(getComputedStyle(preview, "::before").top) || 0;
+  return { x, y, radius: Math.max(0, Math.min(x, y) - inset - 2) };
+}
+
+function blockCircle(element) {
+  const preview = element.closest(".detail-content");
+  if (!preview) return null;
+  const circle = pageCircle(preview);
+  return { x: circle.x - element.offsetLeft, y: circle.y - element.offsetTop, radius: circle.radius };
+}
+
+export function keepTextBoxInPage(box, preview) {
+  const circle = pageCircle(preview);
+  const width = preview.clientWidth;
+  const height = preview.clientHeight;
+  if (!circle.radius || !width || !height) return;
+  const dx = (box.x + box.w / 2) / 100 * width - circle.x;
+  const dy = (box.y + box.h / 2) / 100 * height - circle.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance <= circle.radius) return;
+  const scale = circle.radius / distance;
+  box.x = (circle.x + dx * scale) / width * 100 - box.w / 2;
+  box.y = (circle.y + dy * scale) / height * 100 - box.h / 2;
+}
+
+export function inlineTextBounds(element) {
+  const circle = blockCircle(element);
+  const width = element.clientWidth;
+  const height = element.clientHeight;
+  const padding = Math.min(3, width / 4, height / 4);
+  const fallback = { left: padding, top: padding, width: width - 2 * padding, height: height - 2 * padding };
+  if (!circle) return fallback;
+
+  const minY = Math.max(padding, circle.y - circle.radius);
+  const maxY = Math.min(height - padding, circle.y + circle.radius);
+  if (maxY <= minY) return fallback;
+  let best;
+  for (const fraction of [1, .875, .75, .625, .5, .375, .25]) {
+    const rowHeight = (maxY - minY) * fraction;
+    const top = bound(circle.y - rowHeight / 2, minY, maxY - rowHeight);
+    const band = circleBand(circle, top, top + rowHeight);
+    if (!band) continue;
+    const left = Math.max(padding, band[0]);
+    const room = Math.min(width - padding, band[1]) - left;
+    if (room > 0 && (!best || room * rowHeight > best.width * best.height)) {
+      best = { left, top, width: room, height: rowHeight };
+    }
+  }
+  return best ?? fallback;
+}
+
+export function appendTextSpans(target, content, runs, { start = 0, end = content.length, defaults, unit }) {
+  for (const part of textSegments(runs, start, end)) {
+    const style = { ...defaults, ...part.style };
+    const span = el("span", { text: content.slice(part.start, part.end) });
+    applyTextStyle(span, style);
+    span.style.fontSize = style.size * unit + "px";
+    target.append(span);
+  }
+}
+
 function paintBlock(element) {
   if (!element.isConnected) return;
   const block = blockDesigns.get(element);
@@ -79,27 +133,52 @@ function paintBlock(element) {
     return;
   }
   const outlineWidth = paintOutline(element, block, contour);
+
   const text = surface.querySelector(".slide-text");
   const source = text.querySelector(".shape-source");
   const lines = text.querySelector(".shape-lines");
-  const value = block.content || (element.dataset.block ? "Type in the editor to add text." : "");
+  const value = block.content || (element.dataset.block ? "Type in the text box." : "");
   source.textContent = value;
-  const style = getComputedStyle(text);
+  const fontSize = Number.parseFloat(getComputedStyle(text).fontSize);
+  if (!fontSize) return;
+  const defaults = blockTextDefaults(block);
+  const runs = textRuns(block);
+  const circle = blockCircle(element);
+  if (circle) {
+    circle.x -= surface.offsetLeft;
+    circle.y -= surface.offsetTop;
+  }
+
   measurementCanvas ??= document.createElement("canvas").getContext("2d");
   const layout = flowText(value, contour, width, height, {
-    fontSize: Number.parseFloat(style.fontSize), outlineWidth,
-    makeMeasure: size => {
-      measurementCanvas.font = style.fontStyle + " " + style.fontWeight + " " + size + "px " + style.fontFamily;
-      return value => measurementCanvas.measureText(value).width;
+    fontSize: fontSize / defaults.size,
+    minimumScale: Math.min(defaults.size, ...runs.map(run => run.style.size ?? defaults.size)),
+    outlineWidth, circle, lineSpacing: blockLineSpacing(block),
+    lineScale: (start, end) => {
+      const pieces = textSegments(runs, start, end);
+      return pieces.length ? Math.max(...pieces.map(part => part.style.size ?? defaults.size)) : defaults.size;
+    },
+    makeMeasure: size => (start, end) => {
+      let total = 0;
+      for (const part of textSegments(runs, start, end)) {
+        const style = { ...defaults, ...part.style };
+        measurementCanvas.font = [style.italic ? "italic" : "normal", style.bold ? 700 : 400,
+          (size * style.size) + "px", fonts[style.font][1]].join(" ");
+        total += measurementCanvas.measureText(value.slice(part.start, part.end)).width;
+      }
+      return total;
     },
   });
   lines.style.fontSize = layout.size + "px";
-  lines.style.lineHeight = layout.lineHeight + "px";
   lines.replaceChildren(...layout.rows.map(row => {
-    const line = el("span", { className: "shape-line", text: row.text });
+    const line = el("span", { className: "shape-line" });
     line.style.left = row.x + "px";
     line.style.top = row.y + "px";
     line.style.width = row.width + "px";
+    line.style.lineHeight = row.height + "px";
+    appendTextSpans(line, value, runs, {
+      start: row.start, end: row.end, defaults, unit: layout.size,
+    });
     return line;
   }));
 }
@@ -160,7 +239,7 @@ export function applyAppearance(element, block) {
   } else {
     const text = surface.querySelector("p");
     text.style.setProperty("--text-scale", block.size ?? 1);
-    applyTextStyle(text, block.textStyle ?? {});
+    applyTextStyle(text, { ...block.textStyle, underline: false });
   }
   refreshBlock(element);
 }
@@ -193,15 +272,20 @@ const asPercent = number => Math.round(number * 100) + "%";
 
 function textControls(block, update, { id = "block", maxSize = 3, defaultBold = false, defaultAlign = "left", open = true } = {}) {
   const style = block.textStyle ?? {};
+  const isTextBlock = id === "block";
   const editStyle = (key, value) => {
-    (block.textStyle ??= {})[key] = value;
+    if (isTextBlock && key !== "align") changeTextDefault(block, key, value);
+    else (block.textStyle ??= {})[key] = value;
     update();
   };
   const font = selectField("Font family", Object.fromEntries(Object.entries(fonts).map(([key, [name]]) => [key, name])),
     style.font ?? "segoe", value => editStyle("font", value));
   const size = rangeField(id + "-font-size", "Font size", { min: .7, max: maxSize, step: .05, value: block.size ?? 1 }, asPercent, value => {
-    block.size = value;
-    update();
+    if (isTextBlock) editStyle("size", value);
+    else {
+      block.size = value;
+      update();
+    }
   });
   const toggles = el("div", { className: "style-buttons", role: "group", "aria-label": "Text emphasis" });
   for (const [key, label] of [["bold", "Bold"], ["italic", "Italic"], ["underline", "Underline"]]) {
@@ -219,10 +303,17 @@ function textControls(block, update, { id = "block", maxSize = 3, defaultBold = 
     style.align ?? defaultAlign, value => editStyle("align", value));
   const color = el("input", { type: "color", value: style.color ?? "#f1eafa" });
   color.addEventListener("input", () => editStyle("color", color.value));
-  return el("details", open ? { className: "style-panel", open: "" } : { className: "style-panel" }, [
-    el("summary", { text: "Text style" }), font, size, toggles, align,
+  const panel = el("details", open ? { className: "style-panel", open: "" } : { className: "style-panel" }, [
+    el("summary", { text: isTextBlock ? "Default text style" : "Text style" }), font, size, toggles,
+    ...(!isTextBlock ? [align] : []),
     el("label", { className: "field form-row color-row" }, [el("span", { text: "Text color" }), color]),
   ]);
+  if (!isTextBlock) return panel;
+  const spacing = selectField("Line spacing", lineSpacings, blockLineSpacing(block), value => {
+    block.lineSpacing = Number(value);
+    update();
+  });
+  return el("div", {}, [align, spacing, panel]);
 }
 
 export function orbitLabelInspector(page, onChange) {

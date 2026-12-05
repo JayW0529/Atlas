@@ -1,3 +1,4 @@
+import { playWarpIntro } from "./warp-intro.js";
 import { ROOT, bound, childrenOf, controls, defaultOrbitRadius, defaults, el, getThemes, icon, initialState, newPage, orbitSpeedRange } from "./model.js";
 import { attachEditor, makeSlide } from "./editor.js";
 import { makeOrbitLabel, orbitCaption, refreshBlock } from "./appearance.js";
@@ -137,11 +138,6 @@ function defaultBodySize(page) {
   return page.parent === ROOT ? defaults.satelliteSize : defaults.moonSize;
 }
 
-function setOrbitDiameter(element, diameter, isMoon) {
-  element.style.setProperty("--diameter", diameter + "px");
-  element.classList.toggle("tiny-moon", isMoon && diameter < 28);
-}
-
 function calculateGeometry() {
   const settings = currentSettings();
   const { width, height } = orbitSize;
@@ -160,13 +156,15 @@ function calculateGeometry() {
     orbit.track = orbitTrackFor(orbit.page, requestedDistance(orbit));
     const scale = orbit.page ? orbit.page.size ?? defaultBodySize(orbit.page) : .39;
     orbit.diameter = centerDiameter * scale;
-    setOrbitDiameter(orbit.element, orbit.diameter, Boolean(orbit.page && center !== root));
+    orbit.element.style.setProperty("--diameter", orbit.diameter + "px");
     maxSatellite = Math.max(maxSatellite, orbit.diameter);
     orbit.maxMoonDiameter = 0;
     for (const moon of orbit.moons) {
       moon.track = orbitTrackFor(moon.page, requestedDistance(moon));
-      moon.diameter = moon.page ? orbit.diameter * (moon.page.homeSize ?? defaults.homeMoonSize) : 34;
-      setOrbitDiameter(moon.element, moon.diameter, Boolean(moon.page));
+      const homeScale = moon.page?.homeSize ?? defaults.homeMoonSize;
+      moon.diameter = moon.page ? orbit.diameter * homeScale : 34;
+      moon.element.style.setProperty("--diameter", moon.diameter + "px");
+      moon.element.classList.toggle("tiny-moon", Boolean(moon.page) && homeScale < .30);
       if (moon.page) orbit.maxMoonDiameter = Math.max(orbit.maxMoonDiameter, moon.diameter);
     }
   }
@@ -1320,6 +1318,7 @@ const loaded = api("state").then(result => {
 
 setCursorColor(state.settings.color);
 renderMap();
+playWarpIntro();
 requestAnimationFrame(frame);
 
 

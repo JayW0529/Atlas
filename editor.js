@@ -1,8 +1,10 @@
 import { ROOT, bound, defaultBox, el, getThemes, moonSizeRange, satelliteSizeRange, useBox } from "./model.js";
-import { appearanceInspector, applyAppearance, clearCropGuide, orbitLabelInspector, refreshBlock } from "./appearance.js";
+import { appearanceInspector, applyAppearance, clearCropGuide, keepTextBoxInPage, orbitLabelInspector, refreshBlock } from "./appearance.js";
 import { viewPoint, viewRect } from "./view-geometry.js";
 
 import { imageSource } from "./api.js";
+import { openInlineText } from "./inline-text.js";
+import { replaceBlockText } from "./text-runs.js";
 
 const layerActions = [
   { id: "front", label: "Bring to front", index: (_index, last) => last },
@@ -90,6 +92,8 @@ export function attachEditor(page, preview, panel, {
   onChange, trackUpload, defaultSize, defaultHomeSize, lineField, onDelete, signal, storeImage = src => src,
 }) {
   let selectedId;
+  let inlineEditor;
+  let inlineBlock;
   const selected = () => page.blocks.find(block => block.id === selectedId);
   const status = el("p", { className: "form-status", role: "status" });
   const inspector = el("div");
@@ -113,13 +117,21 @@ export function attachEditor(page, preview, panel, {
     orbitLabel.panel,
   ]);
   const blockSelect = el("select");
-  const layerSelect = el("select", {}, [
-    el("option", { value: "", text: "Arrange layers", disabled: "" }),
-    ...layerActions.map(action => el("option", { value: action.id, text: action.label })),
-  ]);
+  const layerButtons = layerActions.map((action, index) => {
+    const button = el("button", { type: "button", className: "secondary", title: action.label, "aria-label": action.label }, [
+      el("span", { "aria-hidden": "true", text: ["⇈", "↑", "↓", "⇊"][index] }),
+    ]);
+    button.addEventListener("click", () => {
+      const block = selected();
+      if (block) moveLayer(block, action);
+    });
+    return button;
+  });
   const blockControls = el("div", { className: "block-controls" }, [
     el("label", { className: "field" }, [el("span", { text: "Content block" }), blockSelect]),
-    el("label", { className: "field" }, [el("span", { text: "Layer order" }), layerSelect]),
+    el("fieldset", { className: "field layer-order" }, [
+      el("legend", { text: "Layer Order" }), el("div", { className: "layer-buttons" }, layerButtons),
+    ]),
   ]);
   const menu = el("div", { className: "block-menu", popover: "auto", role: "menu", "aria-label": "Block actions" });
   preview.parentElement.append(menu);
@@ -167,13 +179,11 @@ export function attachEditor(page, preview, panel, {
     return preview.querySelector('[data-block="' + block.id + '"]');
   }
 
-  function syncLayerSelect() {
+  function syncLayerButtons() {
     const index = page.blocks.indexOf(selected());
     const last = page.blocks.length - 1;
-    layerSelect.value = "";
-    layerSelect.disabled = last < 1 || index < 0;
-    layerActions.forEach((action, optionIndex) => {
-      layerSelect.options[optionIndex + 1].disabled = action.index(index, last) === index;
+    layerActions.forEach((action, buttonIndex) => {
+      layerButtons[buttonIndex].disabled = index < 0 || action.index(index, last) === index;
     });
   }
 
@@ -184,7 +194,7 @@ export function attachEditor(page, preview, panel, {
       ...page.blocks.map((item, index) => el("option", { value: item.id, text: blockName(item, index) })),
     );
     blockSelect.value = selectedId ?? "";
-    syncLayerSelect();
+    syncLayerButtons();
   }
 
   function moveLayer(block, action) {
@@ -249,10 +259,10 @@ export function attachEditor(page, preview, panel, {
       inspector.append(el("label", { className: "field" }, [el("span", { text: "Website link" }), website]), error);
     } else {
       inspector.append(inputField("Text", block.content, value => {
-        block.content = value;
+        if (!replaceBlockText(block, value)) return;
         refreshBlock(selectedElement);
         markDirty();
-      }, { multiline: true, maxlength: 3600, rows: 4 }));
+      }, { multiline: true, maxlength: 3600, rows: 4, "data-editor-text": "" }));
     }
     inspector.append(appearanceInspector(block, selectedElement, markDirty));
     const remove = el("button", { type: "button", className: "secondary", text: "Remove block" });
@@ -269,7 +279,7 @@ export function attachEditor(page, preview, panel, {
       preview.classList.remove("hide-edit-borders");
     }
     blockSelect.value = selectedId ?? "";
-    syncLayerSelect();
+    syncLayerButtons();
     drawInspector();
   }
 
@@ -322,6 +332,30 @@ export function attachEditor(page, preview, panel, {
     enabled[(index + direction + enabled.length) % enabled.length]?.focus();
   });
 
+  function editInBox(element, block) {
+    if (block.type !== "text") return;
+    if (inlineBlock === block && inlineEditor) {
+      inlineEditor.focus();
+      return;
+    }
+    inlineEditor?.close();
+    selectBlock(element, block);
+    inlineBlock = block;
+    inlineEditor = openInlineText(element, block, {
+      signal,
+      onChange: () => {
+        refreshBlock(element);
+        const field = inspector.querySelector("[data-editor-text]");
+        if (field) field.value = block.content;
+        markDirty();
+      },
+      onClose: () => {
+        inlineEditor = null;
+        inlineBlock = null;
+      },
+    });
+  }
+
   function interactiveBlock(element, block) {
     element.dataset.block = block.id;
     element.tabIndex = 0;
@@ -331,9 +365,14 @@ export function attachEditor(page, preview, panel, {
     const handle = el("span", { className: "resize-handle", "aria-hidden": "true" });
     element.append(handle);
     element.addEventListener("focus", () => selectBlock(element, block));
-    element.addEventListener("contextmenu", event => openBlockMenu(event, element, block));
+    element.addEventListener("contextmenu", event => {
+      if (!event.target.closest(".inline-text")) openBlockMenu(event, element, block);
+    });
+    element.addEventListener("dblclick", event => {
+      if (block.type === "text" && !event.target.closest(".inline-text, .resize-handle")) editInBox(element, block);
+    });
     element.addEventListener("pointerdown", event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || event.target.closest(".inline-text")) return;
       event.preventDefault();
       element.focus({ preventScroll: true });
       selectBlock(element, block);
@@ -354,14 +393,21 @@ export function attachEditor(page, preview, panel, {
         } else {
           block.box.x = bound(start.x + x, -100, 100);
           block.box.y = bound(start.y + y, -100, 100);
+          if (block.type === "text") keepTextBoxInPage(block.box, preview);
         }
         useBox(element, block.box);
-        if (resizing || block.appearance?.feather) refreshBlock(element);
+        if (block.type === "text" || resizing || block.appearance?.feather) refreshBlock(element);
         markDirty();
       }, { signal: controller.signal });
       element.addEventListener("lostpointercapture", () => controller.abort(), { once: true, signal: controller.signal });
     });
     element.addEventListener("keydown", event => {
+      if (event.target !== element) return;
+      if (event.key === "Enter" && block.type === "text") {
+        event.preventDefault();
+        editInBox(element, block);
+        return;
+      }
       const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
       if (!directions[event.key]) return;
       event.preventDefault();
@@ -372,14 +418,16 @@ export function attachEditor(page, preview, panel, {
       } else {
         block.box.x = bound(block.box.x + dx, -100, 100);
         block.box.y = bound(block.box.y + dy, -100, 100);
+        if (block.type === "text") keepTextBoxInPage(block.box, preview);
       }
       useBox(element, block.box);
-      if (event.shiftKey || block.appearance?.feather) refreshBlock(element);
+      if (block.type === "text" || event.shiftKey || block.appearance?.feather) refreshBlock(element);
       markDirty();
     });
   }
 
   function drawPreview() {
+    inlineEditor?.close();
     preview.classList.remove("hide-edit-borders");
     const slide = makeSlide(page, { makeBlock: interactiveBlock });
     slide.classList.add("editable-slide");
@@ -401,9 +449,8 @@ export function attachEditor(page, preview, panel, {
     selectedId = block.id;
     drawPreview();
     drawInspector();
-    const selector = type === "image" ? 'input[maxlength="220"]' : 'textarea:last-of-type';
-    const fields = inspector.querySelectorAll(selector);
-    fields[fields.length - 1]?.focus();
+    if (type === "text") editInBox(blockElement(block), block);
+    else inspector.querySelector('input[maxlength="220"]')?.focus();
   }
 
   const detail = preview.parentElement;
@@ -425,10 +472,6 @@ export function attachEditor(page, preview, panel, {
   blockSelect.addEventListener("change", () => {
     const block = page.blocks.find(item => item.id === blockSelect.value);
     selectBlock(block ? blockElement(block) : null, block);
-  });
-  layerSelect.addEventListener("change", () => {
-    const action = layerActions.find(item => item.id === layerSelect.value);
-    if (action) moveLayer(selected(), action);
   });
   const addText = el("button", { type: "button", className: "secondary", text: "Add text" });
   addText.addEventListener("click", () => addBlock("text", { content: "", size: 1 }));
@@ -466,7 +509,7 @@ export function attachEditor(page, preview, panel, {
     el("div", { className: "toolbar" }, [addText, uploadButton, upload]),
     blockControls,
     inspector,
-    el("p", { className: "editor-help", text: "Drag blocks to place them. Right-click for block actions. Press Space with no selection to toggle editing borders." }),
+    el("p", { className: "editor-help", text: "Double-click a text box to type in it. Press Space with no selection to toggle editing borders." }),
     status,
     ...(deleteButton ? [deleteButton] : []),
   );

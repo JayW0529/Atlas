@@ -1,3 +1,5 @@
+import { baseLineHeight } from "./text-runs.js";
+
 const rectangle = [[0, 0], [100, 0], [100, 100], [0, 100]];
 const diamond = [[50, 0], [100, 50], [50, 100], [0, 50]];
 const hexagon = [[25, 0], [75, 0], [100, 50], [75, 100], [25, 100], [0, 50]];
@@ -61,13 +63,23 @@ function intervalsAt(points, y) {
   return hits.flatMap((x, i) => (i % 2 === 0 && i + 1 < hits.length) ? [[x, hits[i + 1]]] : []);
 }
 
-function bandInterval(points, top, bottom) {
+export function circleBand(circle, top, bottom) {
+  const farthest = Math.max(Math.abs(top - circle.y), Math.abs(bottom - circle.y));
+  if (farthest >= circle.radius) return null;
+  const span = Math.sqrt(circle.radius ** 2 - farthest ** 2);
+  return [circle.x - span, circle.x + span];
+}
+
+function bandInterval(points, top, bottom, circle) {
+  const clip = circle && circleBand(circle, top, bottom);
+  if (circle && !clip) return null;
   const epsilon = Math.min(.01, (bottom - top) / 5);
   const probes = [top + epsilon, bottom - epsilon];
   for (const [, y] of points) {
     if (y > top + epsilon && y < bottom - epsilon) probes.push(y - epsilon, y + epsilon);
   }
   let intersections = intervalsAt(points, probes[0]);
+  if (clip) intersections = intersections.map(([a, b]) => [Math.max(a, clip[0]), Math.min(b, clip[1])]).filter(([a, b]) => a < b);
   for (const y of probes.slice(1)) {
     const slices = intervalsAt(points, y);
     intersections = intersections.flatMap(([a, b]) => slices.flatMap(([c, d]) => {
@@ -80,52 +92,101 @@ function bandInterval(points, top, bottom) {
   return intersections.reduce((best, span) => !best || span[1] - span[0] > best[1] - best[0] ? span : best, null);
 }
 
-function lineEnd(chars, start, width, measure) {
+function lineRange(paragraph, start, end) {
+  const from = paragraph.offset + paragraph.indices[start];
+  const length = paragraph.text.slice(paragraph.indices[start], paragraph.indices[end]).trimEnd().length;
+  return { start: from, end: from + length };
+}
+
+function lineEnd(paragraph, start, width, measure) {
   let low = start;
-  let high = chars.length;
+  let high = paragraph.chars.length;
   while (low < high) {
     const mid = Math.ceil((low + high) / 2);
-    if (measure(chars.slice(start, mid).join("").trimEnd()) <= width) low = mid;
+    const range = lineRange(paragraph, start, mid);
+    if (measure(range.start, range.end) <= width) low = mid;
     else high = mid - 1;
   }
-  if (low === start || low === chars.length || /^\s$/u.test(chars[low])) return low;
+  if (low === start || low === paragraph.chars.length || /^\s$/u.test(paragraph.chars[low])) return low;
   for (let end = low - 1; end > start; end--) {
-    if (/^\s$/u.test(chars[end])) return end;
+    if (/^\s$/u.test(paragraph.chars[end])) return end;
   }
   return low;
 }
 
-export function flowText(content, contour, width, height, { fontSize, outlineWidth, makeMeasure }) {
+function paragraphsOf(content) {
+  const parts = content.split(/(\r\n?|\n)/);
+  const paragraphs = [];
+  let offset = 0;
+  for (let index = 0; index < parts.length; index += 2) {
+    const text = parts[index];
+    const segments = Array.from(graphemes.segment(text));
+    paragraphs.push({
+      text, offset, chars: segments.map(item => item.segment),
+      indices: [...segments.map(item => item.index), text.length],
+    });
+    offset += text.length + (parts[index + 1]?.length ?? 0);
+  }
+  return paragraphs;
+}
+
+export function flowText(content, contour, width, height, {
+  fontSize, minimumScale, outlineWidth, lineSpacing = 1, circle, makeMeasure, lineScale,
+}) {
   const points = contour.map(([x, y]) => [x / 100 * width, y / 100 * height]);
-  const paragraphs = content.replace(/\r\n?/g, "\n").split("\n").map(line =>
-    Array.from(graphemes.segment(line), item => item.segment));
-  const minY = Math.min(...points.map(point => point[1]));
-  const maxY = Math.max(...points.map(point => point[1]));
+  const paragraphs = paragraphsOf(content);
+  const minY = Math.max(0, circle ? circle.y - circle.radius : 0, Math.min(...points.map(point => point[1])));
+  const maxY = Math.min(height, circle ? circle.y + circle.radius : height, Math.max(...points.map(point => point[1])));
+
+  if (circle) {
+    const dx = Math.max(0, -circle.x, circle.x - width);
+    const dy = Math.max(0, -circle.y, circle.y - height);
+    if (Math.hypot(dx, dy) >= circle.radius) return { rows: [], size: fontSize, complete: false };
+  }
+
   function atSize(size) {
     const measure = makeMeasure(size);
     const rows = [];
-    const lineHeight = size * 1.36;
+    const nominalHeight = size * baseLineHeight * minimumScale;
     const margin = outlineWidth / 2 + Math.min(8, size * .28);
     let index = 0;
     let start = 0;
-    for (let top = minY + margin; top + lineHeight <= maxY - margin && index < paragraphs.length; top += lineHeight) {
-      const span = bandInterval(points, top, top + lineHeight);
-      if (!span) continue;
-      const left = span[0] + margin;
-      const room = span[1] - margin - left;
-      if (room < size * 1.3) continue;
-      const chars = paragraphs[index];
-      const end = lineEnd(chars, start, room, measure);
-      if (end === start && start < chars.length) continue;
-      rows.push({ text: chars.slice(start, end).join("").trimEnd(), x: left, y: top, width: room });
-      start = end;
-      while (start < chars.length && /^\s$/u.test(chars[start])) start++;
-      if (start === chars.length) {
+    let top = minY + margin;
+    while (top + nominalHeight <= maxY - margin && index < paragraphs.length) {
+      const paragraph = paragraphs[index];
+      let rowHeight = nominalHeight;
+      let row;
+      while (top + rowHeight <= maxY - margin) {
+        const span = bandInterval(points, top, top + rowHeight, circle);
+        if (!span) break;
+        const left = span[0] + margin;
+        const room = span[1] - margin - left;
+        if (room < size * .8) break;
+        const end = lineEnd(paragraph, start, room, measure);
+        if (end === start && start < paragraph.chars.length) break;
+        const range = lineRange(paragraph, start, end);
+        const needed = size * baseLineHeight * lineScale(range.start, range.end);
+        if (needed > rowHeight) {
+          rowHeight = needed;
+          continue;
+        }
+        row = { ...range, x: left, y: top, width: room, height: rowHeight, next: end };
+        break;
+      }
+      if (!row) {
+        top += nominalHeight * .5;
+        continue;
+      }
+      rows.push(row);
+      top += rowHeight * lineSpacing;
+      start = row.next;
+      while (start < paragraph.chars.length && /^\s$/u.test(paragraph.chars[start])) start++;
+      if (start === paragraph.chars.length) {
         index++;
         start = 0;
       }
     }
-    return { rows, size, lineHeight, complete: index === paragraphs.length };
+    return { rows, size, complete: index === paragraphs.length };
   }
 
   const ideal = atSize(fontSize);
