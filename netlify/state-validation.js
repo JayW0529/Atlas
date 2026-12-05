@@ -1,4 +1,8 @@
 const imageLength = 620000;
+export const mediaMaxBytes = 20_000_000;
+export const mediaPartBytes = 2_000_000;
+export const mediaTitleLength = 120;
+const storedMediaPath = /^\.\/assets\/media\/[a-f0-9]{64}\.(?:mp3|mp4)$/;
 export const animatedImageBytes = 2_000_000;
 export const uploadedImageLength = Math.ceil(animatedImageBytes / 3) * 4 + 32;
 const imageDataPattern = /^data:(image\/(?:webp|png|jpeg|gif));base64,([A-Za-z0-9+/]+=*)$/;
@@ -104,12 +108,17 @@ function validImageSource(src) {
     (imageDataPattern.test(src) || storedImagePath.test(src)));
 }
 
+export const validDiscordConnection = id => typeof id === "string" && /^[a-f0-9]{32}$/.test(id);
+
 function validSocialProfile(block) {
   return Object.hasOwn(socialPlatforms, block.platform) &&
     Object.entries(socialFieldLimits).every(([key, max]) => block[key] === undefined || shortText(block[key], max)) &&
     validImageLink(block.linkUrl) &&
+    (block.instagramEmbed === undefined || typeof block.instagramEmbed === "boolean") &&
     (block.discordMode === undefined || ["personal", "server"].includes(block.discordMode)) &&
     (block.profileAnimation === undefined || typeof block.profileAnimation === "boolean") &&
+    (block.discordConnection === undefined ||
+      (block.platform === "discord" && discordCardMode(block) === "personal" && validDiscordConnection(block.discordConnection))) &&
     (block.avatar === undefined || validImageSource(block.avatar)) &&
     (block.banner === undefined || validImageSource(block.banner)) &&
     (block.qrCode === undefined || validImageSource(block.qrCode));
@@ -121,6 +130,11 @@ function validBlock(block) {
   if (!box || !limit(box.w, .25, 100) || !limit(box.h, .25, 100) || !limit(box.x, -100, 100) || !limit(box.y, -100, 100)) return false;
   if (block.type === "text") return shortText(block.content, 3600) && limit(block.size, .7, 3) && validTextStyle(block.textStyle);
   if (block.type === "social") return validSocialProfile(block);
+  if (block.type === "audio" || block.type === "video") {
+    return shortText(block.title, mediaTitleLength) && typeof block.src === "string" && storedMediaPath.test(block.src) &&
+      (block.type === "audio" || block.src.endsWith(".mp4")) &&
+      (block.backgroundOpacity === undefined || limit(block.backgroundOpacity, 0, 1));
+  }
   if (block.type !== "image" || !shortText(block.alt, 220) || !["cover", "contain"].includes(block.fit) ||
       !validImageCrop(block.crop) || !validImageLink(block.linkUrl)) return false;
   return validImageSource(block.src);
