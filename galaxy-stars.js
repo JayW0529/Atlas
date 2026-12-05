@@ -1,12 +1,13 @@
-export function addGalaxyStars(galaxy) {
+export function addGalaxyStars(container, { count = 44, fieldClass = "galaxy-starfield" } = {}) {
   const field = document.createElement("div");
-  field.className = "galaxy-starfield";
+  field.className = fieldClass;
+  field.setAttribute("aria-hidden", "true");
   let seed = 473;
   function next() {
     seed = Math.imul(seed, 1664525) + 1013904223 | 0;
     return (seed >>> 0) / 4294967296;
   }
-  for (let index = 0; index < 44; index++) {
+  for (let index = 0; index < count; index++) {
     const star = document.createElement("span");
     const period = 4 + next() * 10;
     star.style.setProperty("--x", (3 + next() * 94).toFixed(2) + "%");
@@ -17,5 +18,5 @@ export function addGalaxyStars(galaxy) {
     star.style.setProperty("--star-delay", (-next() * period).toFixed(2) + "s");
     field.append(star);
   }
-  galaxy.append(field);
+  container.append(field);
 }

@@ -45,7 +45,7 @@ svg { display: block; width: 1.1rem; height: 1.1rem; flex: none; }
   background: url("./assets/galaxy-hd.webp") center 52% / cover no-repeat;
   opacity: .95;
 }
-.galaxy-starfield span {
+:is(.galaxy-starfield, .discord-banner-starfield) span {
   position: absolute;
   left: var(--x); top: var(--y);
   width: var(--star-size); height: var(--star-size);
@@ -54,6 +54,8 @@ svg { display: block; width: 1.1rem; height: 1.1rem; flex: none; }
   border-radius: 50%;
   box-shadow: 0 0 5px 1px currentColor, 0 0 15px currentColor;
   opacity: .34;
+}
+.galaxy-starfield span, .atlas-profile-motion .discord-banner-starfield span {
   animation: distant-starlight var(--star-period) ease-in-out var(--star-delay) infinite;
 }
 @keyframes distant-starlight {
@@ -141,7 +143,7 @@ body.settings-preview .detail { visibility: hidden; }
 .compact-orbit .central .body-label > small:not(.satellite-view-caption), .satellite-view-caption { display: none; }
 .compact-orbit .satellite-view-caption { display: block; }
 .admin-tools {
-  position: fixed; z-index: 8; right: 74px; bottom: 20px; display: flex; align-items: center; gap: 10px;
+  position: fixed; z-index: 8; left: 20px; bottom: 20px; display: flex; align-items: center; gap: 10px;
   padding: 5px 5px 5px 12px; border: 1px solid #b7a0f443; border-radius: 12px;
   background: #1a132dcc; backdrop-filter: blur(10px); color: #ded0ef; font-size: .82rem;
 }
@@ -325,7 +327,7 @@ body.settings-preview .detail { visibility: hidden; }
   width: 100%; height: 100%; display: block;
 }
 
-.slide-block[data-type=social] { container-type: size; }
+.slide-block[data-type=social] { container: social-block / size; }
 .slide-block:is([data-type=audio], [data-type=video]) { container-type: size; }
 .media-card {
   display: grid;
@@ -397,9 +399,14 @@ body.settings-preview .detail { visibility: hidden; }
 .social-card.discord-personal {
   --social-fill: radial-gradient(ellipse at 12% 4%, #45336c, transparent 54%), #19142e;
   border-color: #c5b7ff88;
+  gap: clamp(2px, 2.3cqw, 8px);
+  font-size: clamp(.58rem, 5.7cqw, .92rem);
 }
 .discord-personal > :not(.discord-profile-banner) { position: relative; z-index: 1; }
-.discord-profile-banner { position: absolute; inset: 0 0 auto; height: 52%; pointer-events: none; }
+.discord-profile-banner {
+  position: absolute; z-index: 0; inset: 0 0 auto;
+  height: min(100%, clamp(40px, 38cqw, 140px)); pointer-events: none;
+}
 .discord-profile-banner img { display: block; object-fit: cover; object-position: 50% 45%; opacity: .80; }
 .atlas-discord-banner::before {
   content: ""; position: absolute; inset: 0;
@@ -414,23 +421,35 @@ body.settings-preview .detail { visibility: hidden; }
   opacity: var(--social-background-opacity, 1);
 }
 .discord-personal .social-identity { gap: clamp(6px, 4cqw, 13px); }
-.discord-personal .social-avatar { border: 1px solid #c7b8ffb3; box-shadow: 0 0 12px #ab91ff5c; }
+.social-card.discord-personal .social-avatar {
+  --avatar-size: clamp(17px, 18cqw, 48px);
+  border: 1px solid #c7b8ffb3; box-shadow: 0 0 12px #ab91ff5c;
+}
+@container social-block (height < 152px) {
+  .discord-personal .social-bio { -webkit-line-clamp: 1; }
+}
+@container social-block (height < 120px) {
+  .social-card.discord-personal { padding-block: min(10px, 8cqh); }
+  .discord-personal .social-bio, .discord-personal .social-signature { display: none; }
+}
+@container social-block (height <= 94px) or (aspect-ratio >= 4 / 1) {
+  .social-card.discord-personal { padding: 0; }
+  .discord-personal > :not(.discord-profile-banner) {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .discord-profile-banner { height: 100%; }
+  .discord-profile-banner img { object-fit: contain; object-position: center; opacity: 1; }
+  .atlas-discord-banner::before { background-position: center; background-size: contain, cover; opacity: 1; }
+  .discord-profile-banner::after { display: none; }
+}
 .discord-personal .social-name, .discord-personal .social-handle, .discord-personal .social-platform {
   text-shadow: 0 1px 5px #0c0719;
 }
-.discord-personal.atlas-profile-motion::after {
-  content: ""; position: absolute; z-index: 2; pointer-events: none; inset: -12% -22%;
-  background: linear-gradient(110deg, transparent 34%, #a58dfc15 44%, #dcceff55 49%, #fbf2ff64 51%, #b6a0ff19 57%, transparent 68%);
-  opacity: 0; animation: atlas-profile-sweep 1.22s cubic-bezier(.19,.55,.36,1) both;
+.discord-banner-starfield {
+  display: none; position: absolute; z-index: 1; inset: 0; overflow: hidden; opacity: .78;
 }
-@keyframes atlas-profile-sweep {
-  0% { transform: translateX(-100%); opacity: 0; }
-  32% { opacity: .84; }
-  100% { transform: translateX(100%); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .discord-personal.atlas-profile-motion::after { animation: none; }
-}
+.atlas-profile-motion .discord-banner-starfield { display: block; }
+.discord-banner-starfield span { box-shadow: 0 0 4px 1px currentColor, 0 0 9px currentColor; }
 :is(a, button).social-card:is(:hover, :focus-visible) { border-color: var(--social-accent); }
 .social-card:focus-visible { outline: 2px solid var(--social-accent); outline-offset: -3px; }
 .social-heading { display: flex; justify-content: space-between; gap: 4px; color: var(--social-accent); font-weight: 650; }
@@ -647,7 +666,7 @@ dialog {
   .corner-back, .corner-settings { right: 13px; }
   .corner-back { top: 13px; }
   .corner-settings, .admin-tools { bottom: 13px; }
-  .admin-tools { right: 67px; }
+  .admin-tools { left: 13px; }
   .body { padding-inline: 5px; }
   .body-label small { font-size: .55rem; }
   .detail { --orb-size: min(calc(var(--view-height) - 24px), calc(var(--view-width) - 24px)); }
@@ -670,7 +689,8 @@ dialog {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
   .body::before, .body-rim, .body.central::after, .detail-sphere::before,
-  .galaxy::before, .galaxy-starfield, .galaxy-starfield span, .galaxy-mist, .nebula-glow, .galaxy-radiance::after { animation: none; }
+  .galaxy::before, .galaxy-starfield, .galaxy-starfield span, .galaxy-mist, .nebula-glow,
+  .galaxy-radiance::after, .atlas-profile-motion .discord-banner-starfield span { animation: none; }
 }
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {

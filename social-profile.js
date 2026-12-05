@@ -1,5 +1,6 @@
 import { el } from "./model.js";
 import { imageSource } from "./api.js?v=20261205.2";
+import { addGalaxyStars } from "./galaxy-stars.js?v=20261205.4";
 import { discordCardMode, socialPlatforms } from "./netlify/state-validation.js";
 
 export function socialProfileName(block) {
@@ -97,6 +98,9 @@ export function socialCard(block, editable, openWebsite) {
         el("img", { src: imageSource(block.banner), alt: "", decoding: "async", draggable: "false" }),
       ])
       : el("span", { className: "discord-profile-banner atlas-discord-banner", "aria-hidden": "true" });
+    if (block.profileAnimation !== false) {
+      addGalaxyStars(banner, { count: 12, fieldClass: "discord-banner-starfield" });
+    }
     parts.unshift(banner);
   }
   const stats = [];

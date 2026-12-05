@@ -1,6 +1,6 @@
 import { playWarpIntro } from "./warp-intro.js";
 import { ROOT, bound, childrenOf, controls, defaultOrbitRadius, defaults, el, getThemes, icon, initialState, newPage, orbitSpeedRange } from "./model.js";
-import { attachEditor, makeSlide } from "./editor.js?v=20261205.2";
+import { attachEditor, makeSlide } from "./editor.js?v=20261205.4";
 import { makeOrbitLabel, orbitCaption, refreshBlock } from "./appearance.js";
 import { createEffects, setCursorColor } from "./effects.js";
 import { drawOrbitTracks } from "./orbit-tracks.js";
@@ -9,7 +9,7 @@ import { configuredOrbitTrack, dragOrbitTrack, sharedOrbitDistances } from "./or
 import { orbitAxes, viewPoint, viewRect, viewSize } from "./view-geometry.js";
 import { placeMoon } from "./moon-layout.js";
 import { requestAtlas } from "./api.js?v=20261205.2";
-import { addGalaxyStars } from "./galaxy-stars.js";
+import { addGalaxyStars } from "./galaxy-stars.js?v=20261205.4";
 
 const byId = id => document.getElementById(id);
 const satelliteViewCaption = "Satellite View";
