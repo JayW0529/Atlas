@@ -107,8 +107,12 @@
       ],
       "orbitTracks": [
         {
-          "distance": 0.83,
-          "speed": 1.5
+          "distance": 0.7567913910979918,
+          "speed": 1.4
+        },
+        {
+          "distance": 1.0476608245019783,
+          "speed": 1.6
         }
       ]
     },
@@ -161,7 +165,8 @@
         }
       ],
       "orbit": {
-        "distance": 0.83
+        "distance": 0.7567913910979918,
+        "angle": 1.7909301613463846
       },
       "size": 0.54,
       "orbitLabel": {
@@ -368,7 +373,12 @@
           "linkUrl": "https://www.instagram.com/jayw_529/"
         }
       ],
-      "color": "#c74389"
+      "color": "#c74389",
+      "orbit": {
+        "distance": 1.0476608245019783,
+        "angle": 2.0852683546715403
+      },
+      "size": 0.5
     }
   ]
 }
