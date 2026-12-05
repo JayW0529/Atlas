@@ -817,12 +817,12 @@ function dialogShell(title, description) {
 }
 
 function showUnlock() {
-  const body = dialogShell("Unlock settings", "Enter a GitHub token with Contents write access to this repository.");
-  const field = el("input", { type: "password", required: "", autocomplete: "off", maxlength: 255 });
+  const body = dialogShell("Unlock settings", "Enter your Atlas editor password.");
+  const field = el("input", { type: "password", required: "", autocomplete: "current-password", maxlength: 255 });
   const status = el("p", { className: "form-status", role: "status" });
   const button = el("button", { type: "submit", className: "primary", text: "Unlock" });
   const form = el("form", {}, [
-    el("label", { className: "field" }, [el("span", { text: "GitHub access token" }), field]),
+    el("label", { className: "field" }, [el("span", { text: "Editor password" }), field]),
     status, el("div", { className: "form-actions" }, [button]),
   ]);
 
@@ -831,7 +831,7 @@ function showUnlock() {
     button.disabled = true;
     status.textContent = "";
     try {
-      const session = await api("unlock", { method: "POST", body: { token: field.value } });
+      const session = await api("unlock", { method: "POST", body: { password: field.value } });
       field.value = "";
       if (savedVersion === changeVersion) {
         revision = session.revision;

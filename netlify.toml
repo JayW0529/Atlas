@@ -1,0 +1,9 @@
+[build]
+  base = "netlify"
+  publish = "public"
+  
+[functions]
+  directory = "functions"
+
+[build.environment]
+  NODE_VERSION = "22"
