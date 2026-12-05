@@ -43,7 +43,7 @@ export function makeSlide(page, { makeBlock, openImageLink, signal } = {}) {
     useBox(element, block.box);
     if (block.type === "social" || isMedia(block)) {
       if (block.type === "social") element.style.setProperty("--social-background-opacity", block.backgroundOpacity ?? 1);
-      const card = isMedia(block) ? mediaCard(block) : socialCard(block, Boolean(makeBlock));
+      const card = isMedia(block) ? mediaCard(block) : socialCard(block, Boolean(makeBlock), openImageLink);
       element.append(card);
       if (!makeBlock && block.platform === "discord" && block.discordConnection) {
         let previous;
@@ -56,8 +56,9 @@ export function makeSlide(page, { makeBlock, openImageLink, signal } = {}) {
           previous = signature;
           element.replaceChildren(socialCard({
             ...block, name: profile.name, handle: profile.handle, linkUrl: profile.linkUrl,
-            avatar: profile.avatarUrl, banner: profile.bannerUrl ?? undefined,
-          }, false));
+            avatar: block.avatarOverride ? block.avatar : profile.avatarUrl,
+            banner: block.bannerOverride ? block.banner : profile.bannerUrl ?? undefined,
+          }, false, openImageLink));
         }
         refreshProfile();
         if (signal) {
@@ -306,39 +307,42 @@ export function attachEditor(page, preview, panel, {
       markDirty();
     }
 
-    function profileImage(key, label) {
+    function profileImage(key, label, { removeLabel, actionInLabel = false } = {}) {
       const upload = el("input", { type: "file", accept: imageTypes, hidden: "" });
-      const add = el("button", { type: "button", className: "secondary" });
-      const remove = el("button", { type: "button", className: "secondary", text: "Remove " + label });
+      const add = el("button", { type: "button", className: "secondary", text: label });
+      const remove = removeLabel ? el("button", { type: "button", className: "secondary", text: removeLabel }) : null;
+      const override = key === "qrCode" ? null : key + "Override";
       const sync = () => {
-        remove.hidden = !block[key];
-        add.textContent = (block[key] ? "Replace " : "Upload ") + label;
+        if (remove) remove.hidden = !block[key];
+        if (actionInLabel) add.textContent = (block[key] ? "Replace " : "Upload ") + label;
       };
       sync();
       add.addEventListener("click", () => upload.click());
-      remove.addEventListener("click", () => {
-        update({ [key]: "" });
+      remove?.addEventListener("click", () => {
+        update(override ? { [key]: undefined, [override]: undefined } : { [key]: undefined });
         sync();
       });
       upload.addEventListener("change", () => {
         const file = upload.files[0];
         if (!file) return;
-        add.disabled = remove.disabled = true;
+        add.disabled = true;
+        if (remove) remove.disabled = true;
         status.textContent = "";
-        const preserveMotion = personalProfile() && (key === "avatar" || key === "banner");
+        const preserveMotion = personalProfile() && override !== null;
         const task = imageData(file, { sharp: key === "qrCode", preserveMotion }).then(storeImage).then(src => {
-          update({ [key]: src });
+          update(override ? { [key]: src, [override]: true } : { [key]: src });
           sync();
         }).catch(error => {
           status.textContent = error.message;
-          if (!panel.isConnected) return error.message;
+          return error.message;
         }).finally(() => {
-          add.disabled = remove.disabled = false;
+          add.disabled = false;
+          if (remove) remove.disabled = false;
           upload.value = "";
         });
         trackUpload(task);
       });
-      return { element: el("div", { className: "toolbar social-image-actions" }, [add, remove, upload]), sync };
+      return { element: el("div", { className: "toolbar social-image-actions" }, remove ? [add, remove, upload] : [add, upload]), sync };
     }
 
     const platforms = el("select", { "data-social-platform": "" }, Object.entries(socialPlatforms).map(([key, name]) =>
@@ -349,8 +353,8 @@ export function attachEditor(page, preview, panel, {
       el("option", { value: "server", text: "Server invite" }),
     ]);
     const modeRow = el("label", { className: "field" }, [el("span", { text: "Discord card" }), modes]);
-    const avatar = profileImage("avatar", "avatar");
-    const banner = profileImage("banner", "banner");
+    const avatar = profileImage("avatar", "Avatar");
+    const banner = profileImage("banner", "Banner", { removeLabel: "Reset Banner" });
     const effect = el("input", { type: "checkbox" });
     const previewEffect = el("button", { type: "button", className: "secondary", text: "Preview animation" });
     const effectPanel = el("div", { className: "discord-effect-options" }, [
@@ -368,7 +372,7 @@ export function attachEditor(page, preview, panel, {
       void card.offsetWidth;
       card.classList.add("atlas-profile-motion");
     });
-    const qr = profileImage("qrCode", "WeChat QR code").element;
+    const qr = profileImage("qrCode", "WeChat QR code", { removeLabel: "Remove WeChat QR code", actionInLabel: true }).element;
     const instagramEmbed = el("input", { type: "checkbox" });
     instagramEmbed.checked = block.instagramEmbed === true;
     const instagramOption = el("label", { className: "field outline-toggle" }, [
@@ -534,7 +538,7 @@ export function attachEditor(page, preview, panel, {
           for (const key of ["avatar", "banner"]) {
             if (!sameCard()) return;
             const data = profile[key + "Data"];
-            if (!data || block[key] !== beforeImport[key]) continue;
+            if (!data || block[key + "Override"] || block[key] !== beforeImport[key]) continue;
             try {
               values[key] = await storeImage(data);
             } catch {
@@ -545,6 +549,8 @@ export function attachEditor(page, preview, panel, {
           for (const key of Object.keys(values)) {
             if (block[key] !== beforeImport[key]) delete values[key];
           }
+          if (block.avatarOverride) delete values.avatar;
+          if (block.bannerOverride) delete values.banner;
           update(values);
           if (!connectBox.isConnected && selected() === block) drawInspector();
           url.value = block.linkUrl ?? "";
@@ -919,7 +925,7 @@ export function attachEditor(page, preview, panel, {
       addBlock("image", { src, alt: "", fit: "cover" });
     }).catch(error => {
       status.textContent = error.message;
-      if (!panel.isConnected) return error.message;
+      return error.message;
     }).finally(() => {
       upload.value = "";
       uploadButton.disabled = false;
@@ -944,7 +950,7 @@ export function attachEditor(page, preview, panel, {
       status.textContent = "Uploading " + kind + "…";
       const title = file.name.replace(/\.[^\.]+$/, "").slice(0, mediaTitleLength);
       const task = uploadMedia(file, kind, progress => {
-        status.textContent = progress === 100 ? "Saving " + kind + "…" : "Uploading " + kind + "… " + progress + "%";
+        status.textContent = progress === 100 ? "Preparing " + kind + "…" : "Uploading " + kind + "… " + progress + "%";
       }).then(src => {
         status.textContent = "";
         const offset = page.blocks.filter(block => block.type === kind).length % 4;
@@ -954,7 +960,7 @@ export function attachEditor(page, preview, panel, {
         addBlock(kind, { title, src, box });
       }).catch(error => {
         status.textContent = error.message;
-        if (!panel.isConnected) return error.message;
+        return error.message;
       }).finally(() => {
         button.disabled = false;
       });

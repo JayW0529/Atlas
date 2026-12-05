@@ -42,7 +42,7 @@ const trackPhases = new WeakMap();
 let previousFrame = 0;
 let changeVersion = 0;
 let savedVersion = 0;
-let writeTimer, pendingWrite, toastTimer;
+let toastTimer;
 const uploads = new Set();
 const currentSettings = () => previewSettings ?? state.settings;
 const findPage = id => state.pages.find(page => page.id === id);
@@ -89,8 +89,6 @@ async function api(path, options = {}) {
 function changePending() {
   changeVersion++;
   ui["admin-status"].textContent = "Unsaved changes";
-  clearTimeout(writeTimer);
-  writeTimer = setTimeout(() => persist().catch(() => {}), 1500);
 }
 
 function trackUpload(task) {
@@ -99,25 +97,22 @@ function trackUpload(task) {
 }
 
 async function persist() {
-  clearTimeout(writeTimer);
-  if (pendingWrite) {
-    await pendingWrite;
-    return persist();
-  }
+  const results = await Promise.all(uploads);
+  const uploadError = results.find(Boolean);
+  if (uploadError) throw new Error(uploadError);
   if (savedVersion === changeVersion) return;
   const version = changeVersion;
   const snapshot = structuredClone(state);
   ui["admin-status"].textContent = "Saving…";
-  pendingWrite = api("state", { method: "PUT", body: { state: snapshot, revision } }).then(result => {
+  try {
+    const result = await api("state", { method: "PUT", body: { state: snapshot, revision } });
     revision = result.revision;
     savedVersion = version;
     ui["admin-status"].textContent = "Changes saved";
-  }).catch(error => {
+  } catch (error) {
     ui["admin-status"].textContent = error.message;
     throw error;
-  }).finally(() => { pendingWrite = null; });
-  await pendingWrite;
-  if (savedVersion !== changeVersion) return persist();
+  }
 }
 
 function ellipsePoint(angle, radius) {
@@ -657,7 +652,7 @@ function deleteSatellite(page, children) {
   renderMap();
   ui.bodies.querySelector(".central")?.focus({ preventScroll: true });
   changePending();
-  persist().then(() => showToast("Satellite deleted."), error => showToast(error.message));
+  showToast("Satellite removed. Select Save to publish.");
 }
 
 function confirmSatelliteDeletion(page) {
@@ -890,7 +885,7 @@ function openPage(page, button, isCenter = false, moonPreview = false) {
 }
 
 function goBack() {
-  if (changingView) return false;
+  if (changingView || ui["done-editing"].disabled) return false;
   if (detailId) {
     const id = detailId;
     const source = ui.bodies.querySelector('[data-page="' + id + '"]');
@@ -899,7 +894,6 @@ function goBack() {
       hideDetail();
       renderMap();
       changingView = false;
-      if (editing) persist().catch(() => {});
       ui.bodies.querySelector('[data-page="' + id + '"]')?.focus({ preventScroll: true });
     });
     return true;
@@ -926,30 +920,32 @@ function navigateBack() {
 
 function startEditing() {
   editing = true;
-  ui["admin-status"].textContent = "Edit Mode";
+  ui["admin-status"].textContent = savedVersion === changeVersion ? "Edit Mode" : "Unsaved changes";
   ui["admin-tools"].hidden = false;
   renderMap();
   if (detailId) renderDetail();
 }
 
 ui["done-editing"].addEventListener("click", async () => {
+  const editingSurfaces = [ui.detail.hidden ? ui["orbit-map"] : ui.detail, ui.settings, ui.back];
   ui["done-editing"].disabled = true;
+  for (const surface of editingSurfaces) surface.inert = true;
   try {
-    if (uploads.size) await Promise.all(uploads);
     await persist();
     editing = false;
     ui["admin-tools"].hidden = true;
     renderMap();
     if (detailId) renderDetail();
-  } catch {
-    // The saving status remains visible so the editor can retry.
+  } catch (error) {
+    ui["admin-status"].textContent = error.message;
   } finally {
+    for (const surface of editingSurfaces) surface.inert = false;
     ui["done-editing"].disabled = false;
   }
 });
 
 window.addEventListener("beforeunload", event => {
-  if (!editing || (savedVersion === changeVersion && uploads.size === 0)) return;
+  if (savedVersion === changeVersion && uploads.size === 0) return;
   event.preventDefault();
   event.returnValue = "";
 });
@@ -1115,7 +1111,7 @@ function showSettings() {
     calculateGeometry();
   });
 
-  async function commitSettings() {
+  function applySettings() {
     const settingsChanged = settingKeys.some(key => previewSettings[key] !== state.settings[key]);
     if (settingsChanged || draft.edited.size) {
       state.settings = { ...previewSettings };
@@ -1126,21 +1122,23 @@ function showSettings() {
         }
       }
       changePending();
-      await persist();
-      showToast("Orbit settings saved.");
-    } else if (savedVersion !== changeVersion) {
-      await persist();
+      draft.edited.clear();
     }
   }
 
   async function complete(openEditor) {
+    if (save.disabled) return;
     save.disabled = true;
     editMode.disabled = true;
     reset.disabled = true;
     fields.inert = true;
     status.textContent = "";
     try {
-      await commitSettings();
+      applySettings();
+      if (!openEditor) {
+        await persist();
+        showToast("Changes saved.");
+      }
       ui["settings-dialog"].close();
       if (openEditor) startEditing();
       else if (editing && detailId) renderDetail();

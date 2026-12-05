@@ -388,8 +388,9 @@ body.settings-preview .detail { visibility: hidden; }
   border: 1px solid #e5a6f57a; border-radius: 12px;
 }
 .instagram-preview iframe { display: block; width: 100%; height: 100%; border: 0; }
-.instagram-preview a {
+.instagram-open {
   display: block; padding: 5px 8px; color: #f7e8ff; text-align: center;
+  border: 0; background: none; text-decoration: underline;
   font-size: clamp(.72rem, 4cqw, .92rem);
 }
 
@@ -400,6 +401,11 @@ body.settings-preview .detail { visibility: hidden; }
 .discord-personal > :not(.discord-profile-banner) { position: relative; z-index: 1; }
 .discord-profile-banner { position: absolute; inset: 0 0 auto; height: 52%; pointer-events: none; }
 .discord-profile-banner img { display: block; object-fit: cover; object-position: 50% 45%; opacity: .80; }
+.atlas-discord-banner::before {
+  content: ""; position: absolute; inset: 0;
+  background: url("./assets/discord-atlas-banner.webp") 67% center / cover no-repeat;
+  opacity: calc(.80 * var(--social-background-opacity, 1));
+}
 .discord-profile-banner::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(180deg, #17122d44, #18132e44 30%, #19142e);

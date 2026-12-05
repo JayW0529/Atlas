@@ -1,10 +1,11 @@
 import { upgradeState } from "./model.js";
-import { mediaMaxBytes, mediaPartBytes, validState } from "./netlify/state-validation.js";
+import { mediaMaxBytes, mediaPartBytes, portfolioAssetPaths, validState } from "./netlify/state-validation.js";
 
 let editorSession = null;
 let pendingWrite = Promise.resolve();
 const imagePreviews = new Map();
 const mediaPreviews = new Map();
+const stagedAssets = new Map();
 const sessionPattern = /^\d{10,12}\.[a-f0-9]{32}\.[a-f0-9]{64}$/;
 const json = (body, status = 200) => Response.json(body, { status });
 
@@ -84,7 +85,9 @@ export async function uploadMedia(file, kind, onProgress) {
     parts.push(result.part);
     onProgress?.(Math.round(100 * end / file.size));
   }
-  const { src } = await send({ action: "finish", extension, parts });
+  const { src, ticket } = await send({ action: "finish", extension, parts, stage: true });
+  if (!ticket) throw new Error("The editor service did not prepare this file for saving.");
+  stagedAssets.set(src, ticket);
   if (!mediaPreviews.has(src)) {
     const mime = extension === "mp3" ? "audio/mpeg" : kind === "audio" ? "audio/mp4" : "video/mp4";
     mediaPreviews.set(src, URL.createObjectURL(file.slice(0, file.size, mime)));
@@ -106,7 +109,7 @@ async function unlock(body) {
   const result = await response.json();
   if (!sessionPattern.test(result.session ?? "")) throw new Error("Netlify didn't return an editor session.");
   const state = checkedState(result.state);
-  editorSession = { host, token: result.session };
+  editorSession = { host, token: result.session, publishMode: result.publishMode };
   return json({ state, revision: result.revision, signedIn: true });
 }
 
@@ -123,6 +126,8 @@ async function write(resource, method, body, session) {
   if (response.status === 401 && editorSession === session) editorSession = null;
   if (response.ok && resource === "images") {
     const result = await response.clone().json();
+    if (!result.ticket) return json({ error: "The editor service did not prepare this image for saving." }, 503);
+    stagedAssets.set(result.src, result.ticket);
     imagePreviews.set(result.src, body.src);
   }
   return response;
@@ -144,7 +149,18 @@ export async function requestAtlas(resource, { method = "GET", body } = {}) {
     if ((resource === "state" && method === "PUT") || (["images", "media"].includes(resource) && method === "POST")) {
       const session = editorSession;
       if (!session) return json({ error: "Open Settings and enter your editor password." }, 401);
-      const task = pendingWrite.then(() => write(resource, method, body, session));
+      if (session.publishMode !== "batch") {
+        return json({ error: "Wait for Netlify to publish the matching editor service, then unlock again." }, 503);
+      }
+      const task = pendingWrite.then(async () => {
+        if (resource === "images") return write(resource, method, { ...body, stage: true }, session);
+        if (resource !== "state") return write(resource, method, body, session);
+        const referenced = portfolioAssetPaths(body.state);
+        const assets = Object.fromEntries([...stagedAssets].filter(([src]) => referenced.has(src)));
+        const response = await write(resource, method, { ...body, assets }, session);
+        if (response.ok) stagedAssets.clear();
+        return response;
+      });
       pendingWrite = task.catch(() => {});
       return await task;
     }
