@@ -79,7 +79,10 @@
             "h": 57.62029646522235
           },
           "content": "Hi, I’m Jay Wu (Jie Wu), an economics student exploring how I could use AI in my future career. Right now, I’m learning by using AI to turn ideas into working websites and experiment with writing quotes. I built this portfolio myself with AI’s help, learning how to design and put a site together as I went.",
-          "size": 1
+          "size": 1,
+          "appearance": {
+            "outline": true
+          }
         }
       ]
     },
