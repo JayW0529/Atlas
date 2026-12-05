@@ -35,7 +35,11 @@
       "name": "New satellite",
       "theme": 0,
       "blocks": [],
-      "size": 0.5
+      "size": 0.5,
+      "orbit": {
+        "distance": 0.6358505082578852,
+        "angle": 5.98498367148252
+      }
     },
     {
       "id": "a451a831-5d71-44bf-9936-ffba554ca7ce",
