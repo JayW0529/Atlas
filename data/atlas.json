@@ -139,7 +139,16 @@
             "h": 21.702394526795896
           },
           "content": "Email: wujie4boy@gmail.com",
-          "size": 1
+          "size": 1,
+          "textRuns": [
+            {
+              "start": 0,
+              "end": 26,
+              "style": {
+                "size": 1.4
+              }
+            }
+          ]
         }
       ],
       "orbit": {
