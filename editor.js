@@ -5,6 +5,10 @@ import { viewPoint, viewRect } from "./view-geometry.js";
 import { imageSource } from "./api.js";
 import { openInlineText } from "./inline-text.js";
 import { replaceBlockText } from "./text-runs.js";
+import { socialCard, socialProfileName } from "./social-profile.js";
+import { socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
+
+const imageTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif";
 
 const layerActions = [
   { id: "front", label: "Bring to front", index: (_index, last) => last },
@@ -32,13 +36,19 @@ export function makeSlide(page, { makeBlock, openImageLink } = {}) {
   for (const block of page.blocks) {
     if (!makeBlock && block.type === "text" && !block.content.trim()) continue;
     const element = el("div", { className: "slide-block", "data-type": block.type });
+    useBox(element, block.box);
+    if (block.type === "social") {
+      element.append(socialCard(block, Boolean(makeBlock)));
+      makeBlock?.(element, block);
+      slide.append(element);
+      continue;
+    }
     const destination = block.type === "image" && openImageLink && websiteAddress(block.linkUrl ?? "");
     const surface = destination
       ? el("button", { type: "button", className: "block-surface image-link",
         "aria-label": block.alt ? "Open website for " + block.alt : "Open linked website", "aria-haspopup": "dialog" })
       : el("div", { className: "block-surface" });
     if (destination) surface.addEventListener("click", () => openImageLink(destination, surface));
-    useBox(element, block.box);
     if (block.type === "image") {
       surface.append(el("img", { src: imageSource(block.src), alt: block.alt, draggable: "false", decoding: "async" }));
     } else {
@@ -63,7 +73,7 @@ function inputField(name, value, onChange, options = {}) {
   return el("label", { className: "field" }, [el("span", { text: name }), control]);
 }
 
-async function imageData(file) {
+async function imageData(file, { sharp = false } = {}) {
   if (!file.type.startsWith("image/") || file.type === "image/svg+xml") throw new Error("Choose a JPG, PNG, or WebP image.");
   if (file.size > 20 * 1024 * 1024) throw new Error("Choose an image smaller than 20 MB.");
   let image;
@@ -74,12 +84,15 @@ async function imageData(file) {
   }
   try {
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1280 / Math.max(image.width, image.height));
+    // Keep the edges of uploaded QR codes sharp at their display size.
+    const maxDimension = sharp ? 800 : 1280;
+    const scale = Math.min(1, maxDimension / Math.max(image.width, image.height));
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     const ctx = canvas.getContext("2d");
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    let data = canvas.toDataURL("image/webp", .83);
+    let data = sharp ? canvas.toDataURL("image/png") : canvas.toDataURL("image/webp", .83);
+    if (sharp && data.length > 560000) data = canvas.toDataURL("image/webp", .94);
     if (data.length > 560000) data = canvas.toDataURL("image/webp", .57);
     if (data.length > 620000) throw new Error("This image is too detailed to upload. Try a smaller copy.");
     return data;
@@ -171,6 +184,7 @@ export function attachEditor(page, preview, panel, {
   }
 
   function blockName(block, index) {
+    if (block.type === "social") return socialProfileName(block);
     return block.type === "image" ? (block.alt || "Image " + (index + 1)) :
       "Text " + (index + 1);
   }
@@ -218,14 +232,112 @@ export function attachEditor(page, preview, panel, {
     drawInspector();
   }
 
+  function socialControls(block) {
+    function update(key, value) {
+      if (!page.blocks.includes(block) || value === (block[key] ?? "")) return;
+      if (value) block[key] = value;
+      else delete block[key];
+      const element = blockElement(block);
+      element?.querySelector(".social-card")?.replaceWith(socialCard(block, true));
+      element?.setAttribute("aria-label", socialProfileName(block));
+      if (key === "name" || key === "handle" || key === "platform") syncBlockSelect();
+      markDirty();
+    }
+
+    function profileImage(key, label) {
+      const upload = el("input", { type: "file", accept: imageTypes, hidden: "" });
+      const add = el("button", { type: "button", className: "secondary", text: (block[key] ? "Replace " : "Upload ") + label });
+      const remove = el("button", { type: "button", className: "secondary", text: "Remove " + label });
+      remove.hidden = !block[key];
+      add.addEventListener("click", () => upload.click());
+      remove.addEventListener("click", () => {
+        update(key, "");
+        remove.hidden = true;
+        add.textContent = "Upload " + label;
+      });
+      upload.addEventListener("change", () => {
+        const file = upload.files[0];
+        if (!file) return;
+        add.disabled = remove.disabled = true;
+        status.textContent = "";
+        const task = imageData(file, { sharp: key === "qrCode" }).then(storeImage).then(src => {
+          update(key, src);
+          remove.hidden = false;
+          add.textContent = "Replace " + label;
+        }).catch(error => {
+          status.textContent = error.message;
+          if (!panel.isConnected) return error.message;
+        }).finally(() => {
+          add.disabled = remove.disabled = false;
+          upload.value = "";
+        });
+        trackUpload(task);
+      });
+      return el("div", { className: "toolbar social-image-actions" }, [add, remove, upload]);
+    }
+
+    const platforms = el("select", { "data-social-platform": "" }, Object.entries(socialPlatforms).map(([key, name]) =>
+      el("option", { value: key, text: name })));
+    platforms.value = block.platform;
+    const qr = profileImage("qrCode", "WeChat QR code");
+    qr.hidden = block.platform !== "wechat";
+    platforms.addEventListener("change", () => {
+      update("platform", platforms.value);
+      qr.hidden = platforms.value !== "wechat";
+    });
+
+    const url = el("input", {
+      type: "text", inputmode: "url", maxlength: 2048, autocapitalize: "off",
+      spellcheck: "false", placeholder: "https://", "aria-describedby": "social-profile-url-error",
+    });
+    const error = el("p", { id: "social-profile-url-error", className: "form-status", role: "status" });
+    url.value = block.linkUrl ?? "";
+    function checkUrl() {
+      const destination = websiteAddress(url.value);
+      if (destination === null) {
+        url.setAttribute("aria-invalid", "true");
+        error.textContent = "Enter a valid profile address or leave the field blank.";
+        return;
+      }
+      url.removeAttribute("aria-invalid");
+      error.textContent = "";
+      url.value = destination;
+      update("linkUrl", destination);
+    }
+    url.addEventListener("blur", checkUrl);
+    url.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.isComposing) checkUrl();
+    });
+
+    const fields = [
+      ["name", "Display name"],
+      ["handle", "Username or ID"],
+      ["bio", "Bio"],
+      ["signature", "Personal signature"],
+      ["followers", "Followers"],
+    ];
+    return el("div", { className: "social-controls" }, [
+      el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]),
+      profileImage("avatar", "avatar"),
+      ...fields.map(([key, label]) => inputField(label, block[key] ?? "", value => update(key, value), {
+        maxlength: socialFieldLimits[key], ...(key === "bio" ? { multiline: true, rows: 3 } : {}),
+      })),
+      el("label", { className: "field" }, [el("span", { text: "Profile URL" }), url]), error,
+      qr,
+    ]);
+  }
+
   function drawInspector() {
     clearCropGuide(preview);
     const block = selected();
     inspector.replaceChildren();
     if (!block) return;
-    inspector.append(el("h3", { text: block.type === "image" ? "Selected image" : "Selected text" }));
+    const headings = { image: "Selected image", text: "Selected text", social: "Social media" };
+    inspector.append(el("h3", { text: headings[block.type] }));
     const selectedElement = blockElement(block);
-    if (block.type === "image") {
+    if (block.type === "social") {
+      inspector.append(socialControls(block));
+    } else if (block.type === "image") {
       inspector.append(inputField("Alt text", block.alt, value => {
         block.alt = value;
         selectedElement.querySelector("img").alt = value;
@@ -264,7 +376,7 @@ export function attachEditor(page, preview, panel, {
         markDirty();
       }, { multiline: true, maxlength: 3600, rows: 4, "data-editor-text": "" }));
     }
-    inspector.append(appearanceInspector(block, selectedElement, markDirty));
+    if (block.type !== "social") inspector.append(appearanceInspector(block, selectedElement, markDirty));
     const remove = el("button", { type: "button", className: "secondary", text: "Remove block" });
     remove.addEventListener("click", () => removeBlock(block));
     inspector.append(remove);
@@ -359,7 +471,9 @@ export function attachEditor(page, preview, panel, {
     element.dataset.block = block.id;
     element.tabIndex = 0;
     element.setAttribute("role", "option");
-    element.setAttribute("aria-label", block.type === "image" ? (block.alt ? "Image: " + block.alt : "Image") : "Text block");
+    const label = block.type === "social" ? socialProfileName(block) :
+      block.type === "image" ? (block.alt ? "Image: " + block.alt : "Image") : "Text block";
+    element.setAttribute("aria-label", label);
     element.setAttribute("aria-selected", String(selectedId === block.id));
     const handle = el("span", { className: "resize-handle", "aria-hidden": "true" });
     element.append(handle);
@@ -394,7 +508,7 @@ export function attachEditor(page, preview, panel, {
         } else {
           block.box.x = bound(start.x + x, -100, 100);
           block.box.y = bound(start.y + y, -100, 100);
-          if (block.type === "text") keepTextBoxInPage(block.box, preview);
+          if (block.type !== "image") keepTextBoxInPage(block.box, preview);
         }
         useBox(element, block.box);
         if (block.type === "text" || resizing || block.appearance?.feather) refreshBlock(element);
@@ -419,7 +533,7 @@ export function attachEditor(page, preview, panel, {
       } else {
         block.box.x = bound(block.box.x + dx, -100, 100);
         block.box.y = bound(block.box.y + dy, -100, 100);
-        if (block.type === "text") keepTextBoxInPage(block.box, preview);
+        if (block.type !== "image") keepTextBoxInPage(block.box, preview);
       }
       useBox(element, block.box);
       if (block.type === "text" || event.shiftKey || block.appearance?.feather) refreshBlock(element);
@@ -451,6 +565,7 @@ export function attachEditor(page, preview, panel, {
     drawPreview();
     drawInspector();
     if (type === "text") editInBox(blockElement(block), block);
+    else if (type === "social") inspector.querySelector("[data-social-platform]")?.focus();
     else inspector.querySelector('input[maxlength="220"]')?.focus();
   }
 
@@ -476,7 +591,7 @@ export function attachEditor(page, preview, panel, {
   });
   const addText = el("button", { type: "button", className: "secondary", text: "Add text" });
   addText.addEventListener("click", () => addBlock("text", { content: "", size: 1 }));
-  const upload = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/gif,image/avif", hidden: "" });
+  const upload = el("input", { type: "file", accept: imageTypes, hidden: "" });
   const uploadButton = el("button", { type: "button", className: "secondary", text: "Upload image" });
   uploadButton.addEventListener("click", () => upload.click());
   upload.addEventListener("change", () => {
@@ -496,6 +611,12 @@ export function attachEditor(page, preview, panel, {
     trackUpload(task);
   });
 
+  const addSocial = el("button", { type: "button", className: "secondary", text: "Add social media" });
+  addSocial.addEventListener("click", () => {
+    const offset = page.blocks.filter(block => block.type === "social").length % 4 * 5;
+    addBlock("social", { platform: "instagram", box: { x: 20 + offset, y: 29 + offset, w: 60, h: 36 } });
+  });
+
   const deleteButton = onDelete && el("button", {
     type: "button", className: "secondary delete-satellite", text: "Delete Satellite",
   });
@@ -507,7 +628,7 @@ export function attachEditor(page, preview, panel, {
     ...(page.id === ROOT ? [] : [sizeField("size", isMoon ? "Moon size inside parent orbit" : "Satellite size", defaultSize, "Use default size")]),
     ...(isMoon ? [sizeField("homeSize", "Moon size on home map", defaultHomeSize, "Use default home size")] : []),
     pageDetails,
-    el("div", { className: "toolbar" }, [addText, uploadButton, upload]),
+    el("div", { className: "toolbar" }, [addText, uploadButton, addSocial, upload]),
     blockControls,
     inspector,
     el("p", { className: "editor-help", text: "Double-click a text box to type in it. Press Space with no selection to toggle editing borders." }),

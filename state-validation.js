@@ -61,15 +61,38 @@ function validImageLink(value) {
   }
 }
 
+export const socialPlatforms = Object.freeze({
+  facebook: "Facebook",
+  instagram: "Instagram",
+  wechat: "WeChat",
+});
+
+export const socialFieldLimits = Object.freeze({
+  name: 70, handle: 65, bio: 260, signature: 120, followers: 22,
+});
+
+function validImageSource(src) {
+  return imageAssets.has(src) || (shortText(src, imageLength) &&
+    (imageDataPattern.test(src) || storedImagePath.test(src)));
+}
+
+function validSocialProfile(block) {
+  return Object.hasOwn(socialPlatforms, block.platform) &&
+    Object.entries(socialFieldLimits).every(([key, max]) => block[key] === undefined || shortText(block[key], max)) &&
+    validImageLink(block.linkUrl) &&
+    (block.avatar === undefined || validImageSource(block.avatar)) &&
+    (block.qrCode === undefined || validImageSource(block.qrCode));
+}
+
 function validBlock(block) {
   if (!block || !isId(block.id) || !validAppearance(block.appearance)) return false;
   const box = block.box;
   if (!box || !limit(box.w, .25, 100) || !limit(box.h, .25, 100) || !limit(box.x, -100, 100) || !limit(box.y, -100, 100)) return false;
   if (block.type === "text") return shortText(block.content, 3600) && limit(block.size, .7, 3) && validTextStyle(block.textStyle);
+  if (block.type === "social") return validSocialProfile(block);
   if (block.type !== "image" || !shortText(block.alt, 220) || !["cover", "contain"].includes(block.fit) ||
       !validImageCrop(block.crop) || !validImageLink(block.linkUrl)) return false;
-  return imageAssets.has(block.src) ||
-    (shortText(block.src, imageLength) && (imageDataPattern.test(block.src) || storedImagePath.test(block.src)));
+  return validImageSource(block.src);
 }
 
 function validOrbitTracks(page) {
