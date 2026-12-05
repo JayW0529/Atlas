@@ -395,6 +395,22 @@
         "angle": 3.2512738751067194
       },
       "size": 0.55
+    },
+    {
+      "id": "d644ea29-4937-46cd-bdf5-1ea2620d6fb0",
+      "parent": "atlas",
+      "name": "Artificial Intelligence",
+      "theme": 4,
+      "blocks": [],
+      "orbitLabel": {
+        "caption": "Learning",
+        "icon": "star"
+      },
+      "orbit": {
+        "distance": 0.7567913910979918,
+        "angle": 5.661930181324662
+      },
+      "size": 0.54
     }
   ]
 }
