@@ -23,7 +23,8 @@
         "opacity": 1,
         "textStyle": {
           "font": "segoe",
-          "bold": true
+          "bold": true,
+          "italic": false
         }
       },
       "blocks": []
