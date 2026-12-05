@@ -178,6 +178,19 @@
           "handle": "W_joki97",
           "bio": "United States, New York",
           "signature": "耕耘眼前事，渐展己所长。"
+        },
+        {
+          "id": "d8874193-3355-4aab-9b2c-b7bf26ce625c",
+          "type": "image",
+          "box": {
+            "x": 15.027366020524516,
+            "y": 31.140250855188143,
+            "w": 14.905359179019385,
+            "h": 15.028506271379703
+          },
+          "src": "./assets/uploads/edaba6034e3c0524127d8fe548aa6b14e6429f2c4d37a38db9963fdde3fdb761.webp",
+          "alt": "",
+          "fit": "cover"
         }
       ],
       "orbit": {
