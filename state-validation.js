@@ -65,12 +65,34 @@ export const socialPlatforms = Object.freeze({
   facebook: "Facebook",
   instagram: "Instagram",
   wechat: "WeChat",
+  discord: "Discord",
 });
 
 export const socialFieldLimits = Object.freeze({
-  name: 70, handle: 65, bio: 260, signature: 120, followers: 22,
+  name: 70, handle: 65, bio: 260, signature: 120, followers: 22, online: 22,
 });
 
+
+const discordInvitePattern = /^[a-z0-9_-]{1,64}$/i;
+
+export function discordInviteCode(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  const input = value.trim();
+  if (discordInvitePattern.test(input)) return input;
+  try {
+    const url = new URL(input.includes("://") ? input : "https://" + input);
+    if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    const host = url.hostname.replace(/^www\./, "");
+    const segments = url.pathname.split("/");
+    if (segments.at(-1) === "") segments.pop();
+    const code = host === "discord.gg" && segments.length === 2 ? segments[1] :
+      (host === "discord.com" || host === "discordapp.com") && segments.length === 3 &&
+        segments[1] === "invite" ? segments[2] : "";
+    return discordInvitePattern.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
 function validImageSource(src) {
   return imageAssets.has(src) || (shortText(src, imageLength) &&
     (imageDataPattern.test(src) || storedImagePath.test(src)));

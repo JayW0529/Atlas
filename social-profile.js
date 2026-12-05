@@ -51,9 +51,12 @@ export function socialCard(block, editable) {
     el("span", { className: "social-heading" }, heading),
     el("span", { className: "social-identity" }, [avatar, el("span", {}, profile)]),
   ];
-  if (block.followers) {
-    parts.push(el("span", { className: "social-followers", text: block.followers + " followers" }));
-  }
+  const stats = [];
+  const number = new Intl.NumberFormat("en");
+  const format = value => /^\d{1,15}$/.test(value) ? number.format(Number(value)) : value;
+  if (block.followers) stats.push(format(block.followers) + (block.platform === "discord" ? " members" : " followers"));
+  if (block.platform === "discord" && block.online) stats.push(format(block.online) + " online");
+  if (stats.length) parts.push(el("span", { className: "social-followers", text: stats.join(" · ") }));
   if (block.bio) parts.push(el("span", { className: "social-bio", text: block.bio }));
   if (block.signature) parts.push(el("span", { className: "social-signature", text: block.signature }));
 

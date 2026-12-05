@@ -305,7 +305,7 @@ body.settings-preview .detail { visibility: hidden; }
 .outline-toggle { display: flex; align-items: center; gap: 6px; }
 .outline-toggle input { accent-color: #b39bf7; }
 .slide-block img {
-  width: 100%; height: 100%; display: block; background: #251e3d;
+  width: 100%; height: 100%; display: block;
 }
 
 .slide-block[data-type=social] { container-type: size; }
@@ -319,6 +319,8 @@ body.settings-preview .detail { visibility: hidden; }
 }
 .social-card[data-platform=facebook] { --social-accent: #95c0ff; }
 .social-card[data-platform=wechat] { --social-accent: #92deae; }
+.social-card[data-platform=discord] { --social-accent: #aab0ff; }
+.social-import { margin-bottom: 12px; }
 :is(a, button).social-card:is(:hover, :focus-visible) { border-color: var(--social-accent); }
 .social-card:focus-visible { outline: 2px solid var(--social-accent); outline-offset: -3px; }
 .social-heading { display: flex; justify-content: space-between; gap: 4px; color: var(--social-accent); font-weight: 650; }

@@ -731,6 +731,7 @@ function renderDetail(start = null) {
       lineField: satellite ? satelliteLineField(page) : null,
       onDelete: satellite ? () => confirmSatelliteDeletion(page) : null,
       trackUpload,
+      loadDiscordProfile: invite => api("discord", { method: "POST", body: { invite } }),
       storeImage: async src => (await api("images", { method: "POST", body: { src } })).src,
       onChange: (sizeChanged, colorChanged) => {
         content.setAttribute("aria-label", page.name);

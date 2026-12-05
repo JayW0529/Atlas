@@ -74,6 +74,11 @@ export async function requestAtlas(resource, { method = "GET", body } = {}) {
       return json({ state: checkedState(await response.json()), revision: "seed", signedIn: false });
     }
     if (resource === "unlock" && method === "POST") return await unlock(body);
+    if (resource === "discord" && method === "POST") {
+      const session = editorSession;
+      if (!session) return json({ error: "Open Settings and enter your editor password." }, 401);
+      return await write(resource, method, body, session);
+    }
     if ((resource === "state" && method === "PUT") || (resource === "images" && method === "POST")) {
       const session = editorSession;
       if (!session) return json({ error: "Open Settings and enter your editor password." }, 401);

@@ -6,7 +6,7 @@ import { imageSource } from "./api.js";
 import { openInlineText } from "./inline-text.js";
 import { replaceBlockText } from "./text-runs.js";
 import { socialCard, socialProfileName } from "./social-profile.js";
-import { socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
+import { discordInviteCode, socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif";
 
@@ -102,7 +102,7 @@ async function imageData(file, { sharp = false } = {}) {
 }
 
 export function attachEditor(page, preview, panel, {
-  onChange, trackUpload, defaultSize, defaultHomeSize, lineField, onDelete, signal, storeImage = src => src,
+  onChange, trackUpload, defaultSize, defaultHomeSize, lineField, onDelete, signal, loadDiscordProfile, storeImage = src => src,
 }) {
   let selectedId;
   let inlineEditor;
@@ -233,27 +233,34 @@ export function attachEditor(page, preview, panel, {
   }
 
   function socialControls(block) {
-    function update(key, value) {
-      if (!page.blocks.includes(block) || value === (block[key] ?? "")) return;
-      if (value) block[key] = value;
-      else delete block[key];
+    function update(values) {
+      if (!page.blocks.includes(block)) return;
+      const changes = Object.entries(values).filter(([key, value]) => value !== (block[key] ?? ""));
+      if (!changes.length) return;
+      for (const [key, value] of changes) {
+        if (value) block[key] = value;
+        else delete block[key];
+      }
       const element = blockElement(block);
       element?.querySelector(".social-card")?.replaceWith(socialCard(block, true));
       element?.setAttribute("aria-label", socialProfileName(block));
-      if (key === "name" || key === "handle" || key === "platform") syncBlockSelect();
+      if (changes.some(([key]) => key === "name" || key === "handle" || key === "platform")) syncBlockSelect();
       markDirty();
     }
 
     function profileImage(key, label) {
       const upload = el("input", { type: "file", accept: imageTypes, hidden: "" });
-      const add = el("button", { type: "button", className: "secondary", text: (block[key] ? "Replace " : "Upload ") + label });
+      const add = el("button", { type: "button", className: "secondary" });
       const remove = el("button", { type: "button", className: "secondary", text: "Remove " + label });
-      remove.hidden = !block[key];
+      const sync = () => {
+        remove.hidden = !block[key];
+        add.textContent = (block[key] ? "Replace " : "Upload ") + label;
+      };
+      sync();
       add.addEventListener("click", () => upload.click());
       remove.addEventListener("click", () => {
-        update(key, "");
-        remove.hidden = true;
-        add.textContent = "Upload " + label;
+        update({ [key]: "" });
+        sync();
       });
       upload.addEventListener("change", () => {
         const file = upload.files[0];
@@ -261,9 +268,8 @@ export function attachEditor(page, preview, panel, {
         add.disabled = remove.disabled = true;
         status.textContent = "";
         const task = imageData(file, { sharp: key === "qrCode" }).then(storeImage).then(src => {
-          update(key, src);
-          remove.hidden = false;
-          add.textContent = "Replace " + label;
+          update({ [key]: src });
+          sync();
         }).catch(error => {
           status.textContent = error.message;
           if (!panel.isConnected) return error.message;
@@ -273,27 +279,25 @@ export function attachEditor(page, preview, panel, {
         });
         trackUpload(task);
       });
-      return el("div", { className: "toolbar social-image-actions" }, [add, remove, upload]);
+      return { element: el("div", { className: "toolbar social-image-actions" }, [add, remove, upload]), sync };
     }
 
     const platforms = el("select", { "data-social-platform": "" }, Object.entries(socialPlatforms).map(([key, name]) =>
       el("option", { value: key, text: name })));
     platforms.value = block.platform;
-    const qr = profileImage("qrCode", "WeChat QR code");
-    qr.hidden = block.platform !== "wechat";
-    platforms.addEventListener("change", () => {
-      update("platform", platforms.value);
-      qr.hidden = platforms.value !== "wechat";
-    });
+    const avatar = profileImage("avatar", "avatar");
+    const qr = profileImage("qrCode", "WeChat QR code").element;
 
     const url = el("input", {
       type: "text", inputmode: "url", maxlength: 2048, autocapitalize: "off",
-      spellcheck: "false", placeholder: "https://", "aria-describedby": "social-profile-url-error",
+      spellcheck: "false", "aria-describedby": "social-profile-url-error",
     });
+    const urlTitle = el("span");
     const error = el("p", { id: "social-profile-url-error", className: "form-status", role: "status" });
     url.value = block.linkUrl ?? "";
     function checkUrl() {
-      const destination = websiteAddress(url.value);
+      const invite = block.platform === "discord" && discordInviteCode(url.value);
+      const destination = invite ? "https://discord.gg/" + invite : websiteAddress(url.value);
       if (destination === null) {
         url.setAttribute("aria-invalid", "true");
         error.textContent = "Enter a valid profile address or leave the field blank.";
@@ -302,28 +306,92 @@ export function attachEditor(page, preview, panel, {
       url.removeAttribute("aria-invalid");
       error.textContent = "";
       url.value = destination;
-      update("linkUrl", destination);
+      update({ linkUrl: destination });
     }
     url.addEventListener("blur", checkUrl);
     url.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.isComposing) checkUrl();
     });
 
-    const fields = [
-      ["name", "Display name"],
-      ["handle", "Username or ID"],
-      ["bio", "Bio"],
-      ["signature", "Personal signature"],
-      ["followers", "Followers"],
-    ];
+    const inputFields = new Map();
+    for (const [key, label] of [
+      ["name", "Display name"], ["handle", "Username or ID"], ["bio", "Bio"],
+      ["signature", "Personal signature"], ["followers", "Followers"], ["online", "Online members"],
+    ]) {
+      const row = inputField(label, block[key] ?? "", value => update({ [key]: value }), {
+        maxlength: socialFieldLimits[key], ...(key === "bio" ? { multiline: true, rows: 3 } : {}),
+      });
+      inputFields.set(key, row);
+    }
+
+    const importButton = el("button", { type: "button", className: "secondary", text: "Import from Discord" });
+    const importStatus = el("p", { className: "form-status", role: "status" });
+    const importBox = el("div", { className: "social-import" }, [importButton, importStatus]);
+
+    function syncPlatform() {
+      const discord = block.platform === "discord";
+      importBox.hidden = !discord;
+      qr.hidden = block.platform !== "wechat";
+      urlTitle.textContent = discord ? "Profile URL or server invite" : "Profile URL";
+      url.placeholder = discord ? "discord.gg/invite-code" : "https://";
+      inputFields.get("followers").firstElementChild.textContent = discord ? "Server members" : "Followers";
+      inputFields.get("online").hidden = !discord;
+    }
+    syncPlatform();
+    platforms.addEventListener("change", () => {
+      update({ platform: platforms.value });
+      importStatus.textContent = "";
+      syncPlatform();
+    });
+
+    importButton.addEventListener("click", () => {
+      const invite = discordInviteCode(url.value);
+      if (!invite) {
+        importStatus.textContent = "Use a Discord server invite to import. You can fill a personal profile in the fields below.";
+        return;
+      }
+      const beforeImport = { ...block };
+      importStatus.textContent = "Importing server profile…";
+      importButton.disabled = platforms.disabled = true;
+      url.readOnly = true;
+      const task = loadDiscordProfile(invite).then(async profile => {
+        const sameCard = () => page.blocks.includes(block) && block.platform === "discord" && block.linkUrl === beforeImport.linkUrl;
+        if (!sameCard()) return;
+        const values = { name: profile.name, linkUrl: profile.linkUrl };
+        for (const key of ["bio", "followers", "online"]) {
+          if (typeof profile[key] === "string") values[key] = profile[key];
+        }
+        let avatarFailed = false;
+        if (profile.avatarData) {
+          try {
+            values.avatar = await storeImage(profile.avatarData);
+          } catch {
+            avatarFailed = true;
+          }
+        }
+        if (!sameCard()) return;
+        for (const key of Object.keys(values)) {
+          if (block[key] !== beforeImport[key]) delete values[key];
+        }
+        update(values);
+        if (!importBox.isConnected && selected() === block) drawInspector();
+        url.value = block.linkUrl;
+        for (const [key, row] of inputFields) row.querySelector("input, textarea").value = block[key] ?? "";
+        avatar.sync();
+        importStatus.textContent = avatarFailed ? "Server details imported. You can upload the icon separately." : "Server profile imported.";
+      }).catch(error => {
+        importStatus.textContent = error.message;
+      }).finally(() => {
+        importButton.disabled = platforms.disabled = false;
+        url.readOnly = false;
+      });
+      trackUpload(task);
+    });
+
     return el("div", { className: "social-controls" }, [
       el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]),
-      profileImage("avatar", "avatar"),
-      ...fields.map(([key, label]) => inputField(label, block[key] ?? "", value => update(key, value), {
-        maxlength: socialFieldLimits[key], ...(key === "bio" ? { multiline: true, rows: 3 } : {}),
-      })),
-      el("label", { className: "field" }, [el("span", { text: "Profile URL" }), url]), error,
-      qr,
+      el("label", { className: "field" }, [urlTitle, url]), error,
+      importBox, avatar.element, ...inputFields.values(), qr,
     ]);
   }
 
