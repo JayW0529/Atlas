@@ -128,7 +128,20 @@
       "parent": "atlas",
       "name": "Contact",
       "theme": 1,
-      "blocks": [],
+      "blocks": [
+        {
+          "id": "573de9d0-dc9f-4bf5-874e-14581c3f808f",
+          "type": "text",
+          "box": {
+            "x": 15,
+            "y": 18,
+            "w": 48,
+            "h": 29
+          },
+          "content": "",
+          "size": 1
+        }
+      ],
       "orbit": {
         "distance": 0.83
       },
