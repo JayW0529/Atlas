@@ -22,7 +22,8 @@
         "icon": "sparkle",
         "opacity": 1,
         "textStyle": {
-          "font": "segoe"
+          "font": "segoe",
+          "bold": true
         }
       },
       "blocks": []
