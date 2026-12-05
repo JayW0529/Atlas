@@ -86,30 +86,6 @@
           }
         }
       ]
-    },
-    {
-      "id": "7a8aa72e-1f62-4bd8-a6cd-7b4a6c4d9f83",
-      "parent": "atlas",
-      "name": "New satellite",
-      "theme": 0,
-      "blocks": [],
-      "orbit": {
-        "distance": 0.5811608122941823,
-        "angle": 4.948287713674928
-      }
-    },
-    {
-      "id": "a451a831-5d71-44bf-9936-ffba554ca7ce",
-      "parent": "7a8aa72e-1f62-4bd8-a6cd-7b4a6c4d9f83",
-      "name": "New satellite",
-      "theme": 0,
-      "blocks": [],
-      "size": 0.45,
-      "orbit": {
-        "distance": 0.25,
-        "angle": 4.707145920549158
-      },
-      "homeSize": 0.15
     }
   ]
 }
