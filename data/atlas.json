@@ -3,7 +3,7 @@
   "settings": {
     "color": "#cbb1ff",
     "intensity": 1,
-    "starSize": 1,
+    "starSize": 1.1,
     "satelliteSize": 0.57,
     "homeMoonSize": 0.57,
     "moonSize": 0.57,
