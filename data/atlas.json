@@ -379,6 +379,22 @@
         "angle": 2.0852683546715403
       },
       "size": 0.5
+    },
+    {
+      "id": "2f7ae5de-1e01-4e6b-8222-eabccaf04828",
+      "parent": "atlas",
+      "name": "Photo",
+      "theme": 3,
+      "blocks": [],
+      "orbitLabel": {
+        "icon": "camera",
+        "caption": "Exproration "
+      },
+      "orbit": {
+        "distance": 1.0476608245019783,
+        "angle": 3.2512738751067194
+      },
+      "size": 0.55
     }
   ]
 }
