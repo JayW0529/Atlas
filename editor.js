@@ -42,6 +42,7 @@ export function makeSlide(page, { makeBlock, openImageLink, signal } = {}) {
     const element = el("div", { className: "slide-block", "data-type": block.type });
     useBox(element, block.box);
     if (block.type === "social" || isMedia(block)) {
+      if (block.type === "social") element.style.setProperty("--social-background-opacity", block.backgroundOpacity ?? 1);
       const card = isMedia(block) ? mediaCard(block) : socialCard(block, Boolean(makeBlock));
       element.append(card);
       if (!makeBlock && block.platform === "discord" && block.discordConnection) {
@@ -97,6 +98,25 @@ function inputField(name, value, onChange, options = {}) {
   control.value = value;
   control.addEventListener("input", () => onChange(control.value));
   return el("label", { className: "field" }, [el("span", { text: name }), control]);
+}
+
+function backgroundOpacityField(value, onChange) {
+  const opacity = el("input", {
+    type: "range", min: 0, max: 100, step: 1, value: Math.round(value * 100),
+  });
+  const output = el("output");
+  function syncOpacity() {
+    output.textContent = opacity.value + "%";
+    opacity.setAttribute("aria-valuetext", output.textContent);
+  }
+  opacity.addEventListener("input", () => {
+    syncOpacity();
+    onChange(Number(opacity.value) / 100);
+  });
+  syncOpacity();
+  return el("label", { className: "field" }, [
+    el("span", { text: "Background opacity" }), el("span", { className: "media-opacity" }, [opacity, output]),
+  ]);
 }
 
 async function imageData(file, { sharp = false, preserveMotion = false } = {}) {
@@ -592,8 +612,13 @@ export function attachEditor(page, preview, panel, {
       trackUpload(task);
     });
 
+    const opacity = backgroundOpacityField(block.backgroundOpacity ?? 1, value => {
+      block.backgroundOpacity = value;
+      blockElement(block)?.style.setProperty("--social-background-opacity", value);
+      markDirty();
+    });
     return el("div", { className: "social-controls" }, [
-      el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]), modeRow,
+      el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]), modeRow, opacity,
       el("label", { className: "field" }, [urlTitle, url]), error,
       instagramOption, connectBox, importBox, avatar.element, banner.element, effectPanel, ...inputFields.values(), qr,
     ]);
@@ -608,24 +633,12 @@ export function attachEditor(page, preview, panel, {
       syncBlockSelect();
       markDirty();
     }, { maxlength: mediaTitleLength });
-    const opacity = el("input", {
-      type: "range", min: 0, max: 100, step: 1, value: Math.round((block.backgroundOpacity ?? .88) * 100),
-    });
-    const output = el("output");
-    function syncOpacity() {
-      output.textContent = opacity.value + "%";
-      opacity.setAttribute("aria-valuetext", output.textContent);
-    }
-    opacity.addEventListener("input", () => {
-      block.backgroundOpacity = Number(opacity.value) / 100;
-      syncOpacity();
+    const opacity = backgroundOpacityField(block.backgroundOpacity ?? .88, value => {
+      block.backgroundOpacity = value;
       updateMediaCard(card, block);
       markDirty();
     });
-    syncOpacity();
-    return el("div", {}, [title, el("label", { className: "field" }, [
-      el("span", { text: "Background opacity" }), el("span", { className: "media-opacity" }, [opacity, output]),
-    ])]);
+    return el("div", {}, [title, opacity]);
   }
 
   function drawInspector() {
@@ -892,10 +905,10 @@ export function attachEditor(page, preview, panel, {
     const block = page.blocks.find(item => item.id === blockSelect.value);
     selectBlock(block ? blockElement(block) : null, block);
   });
-  const addText = el("button", { type: "button", className: "secondary", text: "Add text" });
+  const addText = el("button", { type: "button", className: "secondary", text: "Text", title: "Add text" });
   addText.addEventListener("click", () => addBlock("text", { content: "", size: 1 }));
   const upload = el("input", { type: "file", accept: imageTypes, hidden: "" });
-  const uploadButton = el("button", { type: "button", className: "secondary", text: "Upload image" });
+  const uploadButton = el("button", { type: "button", className: "secondary", text: "Image", title: "Upload image" });
   uploadButton.addEventListener("click", () => upload.click());
   upload.addEventListener("change", () => {
     const file = upload.files[0];
@@ -917,7 +930,7 @@ export function attachEditor(page, preview, panel, {
   function mediaUpload(kind) {
     const accept = kind === "audio" ? ".mp3,.mp4,audio/mpeg,audio/mp4,video/mp4" : ".mp4,video/mp4";
     const input = el("input", { type: "file", accept, hidden: "" });
-    const button = el("button", { type: "button", className: "secondary", text: "Upload " + kind });
+    const button = el("button", { type: "button", className: "secondary", text: kind === "audio" ? "Audio" : "Video", title: "Upload " + kind });
     button.addEventListener("click", () => input.click());
     input.addEventListener("change", () => {
       const file = input.files[0];
@@ -950,7 +963,7 @@ export function attachEditor(page, preview, panel, {
     return [button, input];
   }
 
-  const addSocial = el("button", { type: "button", className: "secondary", text: "Add social media" });
+  const addSocial = el("button", { type: "button", className: "secondary", text: "Social Media", title: "Add social media" });
   addSocial.addEventListener("click", () => {
     const offset = page.blocks.filter(block => block.type === "social").length % 4 * 5;
     addBlock("social", { platform: "instagram", instagramEmbed: true, box: { x: 20 + offset, y: 29 + offset, w: 60, h: 36 } });

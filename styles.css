@@ -365,20 +365,27 @@ body.settings-preview .detail { visibility: hidden; }
 }
 .social-card {
   --social-accent: #f0a2c7;
+  --social-fill: radial-gradient(ellipse at 8% 0, color-mix(in srgb, var(--social-accent) 19%, transparent), transparent 55%), #1b1534;
   display: flex; flex-direction: column; align-items: stretch; gap: clamp(2px, 3cqh, 8px);
   position: relative; width: 100%; height: 100%; overflow: hidden; text-align: left;
   padding: clamp(5px, 5cqw, 17px); color: #f8f2ff; border: 1px solid #b9a2ff62; border-radius: 14px;
-  background: radial-gradient(ellipse at 8% 0, color-mix(in srgb, var(--social-accent) 19%, transparent), transparent 55%), #1b1534;
+  background: none; isolation: isolate;
   font-size: clamp(.58rem, min(5.7cqw, 8.1cqh), .92rem); line-height: 1.25; text-decoration: none;
+}
+.social-card::before, .instagram-preview::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--social-fill); opacity: var(--social-background-opacity, 1);
 }
 .social-card[data-platform=facebook] { --social-accent: #95c0ff; }
 .social-card[data-platform=wechat] { --social-accent: #92deae; }
 .social-card[data-platform=discord] { --social-accent: #aab0ff; }
 .social-import, .social-connect, .discord-effect-options { margin-bottom: 12px; }
 .instagram-preview {
+  --social-fill: #21172e;
+  position: relative; isolation: isolate;
   display: grid; grid-template-rows: minmax(0, 1fr) auto;
   width: 100%; height: 100%; overflow: hidden;
-  border: 1px solid #e5a6f57a; border-radius: 12px; background: #21172e;
+  border: 1px solid #e5a6f57a; border-radius: 12px;
 }
 .instagram-preview iframe { display: block; width: 100%; height: 100%; border: 0; }
 .instagram-preview a {
@@ -387,8 +394,8 @@ body.settings-preview .detail { visibility: hidden; }
 }
 
 .social-card.discord-personal {
-  isolation: isolate; border-color: #c5b7ff88;
-  background: radial-gradient(ellipse at 12% 4%, #45336c, transparent 54%), #19142e;
+  --social-fill: radial-gradient(ellipse at 12% 4%, #45336c, transparent 54%), #19142e;
+  border-color: #c5b7ff88;
 }
 .discord-personal > :not(.discord-profile-banner) { position: relative; z-index: 1; }
 .discord-profile-banner { position: absolute; inset: 0 0 auto; height: 52%; pointer-events: none; }
@@ -396,6 +403,7 @@ body.settings-preview .detail { visibility: hidden; }
 .discord-profile-banner::after {
   content: ""; position: absolute; inset: 0;
   background: linear-gradient(180deg, #17122d44, #18132e44 30%, #19142e);
+  opacity: var(--social-background-opacity, 1);
 }
 .discord-personal .social-identity { gap: clamp(6px, 4cqw, 13px); }
 .discord-personal .social-avatar { border: 1px solid #c7b8ffb3; box-shadow: 0 0 12px #ab91ff5c; }
