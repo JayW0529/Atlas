@@ -3,7 +3,7 @@
   "settings": {
     "color": "#cbb1ff",
     "intensity": 1,
-    "starSize": 0.91,
+    "starSize": 0.8,
     "satelliteSize": 0.57,
     "homeMoonSize": 0.57,
     "moonSize": 0.57,
@@ -107,12 +107,12 @@
       ],
       "orbitTracks": [
         {
-          "distance": 0.83,
-          "speed": 1.5
+          "distance": 0.7567913910979918,
+          "speed": 1.4
         },
         {
-          "distance": 0.5061593029637761,
-          "speed": 1
+          "distance": 1.0476608245019783,
+          "speed": 1.6
         }
       ]
     },
@@ -165,13 +165,15 @@
         }
       ],
       "orbit": {
-        "distance": 0.83
+        "distance": 0.7567913910979918,
+        "angle": 1.7909301613463846
       },
       "size": 0.54,
       "orbitLabel": {
         "icon": "notes",
         "caption": "DESIGNING"
-      }
+      },
+      "color": "#f79c9c"
     },
     {
       "id": "88bb9fae-442e-4244-8c2b-235ac644278a",
@@ -318,8 +320,8 @@
         }
       ],
       "orbit": {
-        "distance": 0.5061593029637761,
-        "angle": 1.355246421281075
+        "distance": 0.4286498353457738,
+        "angle": 1.3487010935508934
       },
       "orbitLabel": {
         "icon": "contact"
@@ -350,6 +352,33 @@
         "angle": 6.148193567200516
       },
       "homeSize": 0.29
+    },
+    {
+      "id": "c5c55157-eb2d-40ba-8442-4845d7e1ad19",
+      "parent": "atlas",
+      "name": "Instagram",
+      "theme": 2,
+      "blocks": [
+        {
+          "id": "b7650b50-b0a1-4a29-ae55-0dfa87af7519",
+          "type": "social",
+          "box": {
+            "x": 16.69327251995439,
+            "y": 14.860889395667048,
+            "w": 66.61345496009123,
+            "h": 71.91790193842645
+          },
+          "platform": "instagram",
+          "instagramEmbed": true,
+          "linkUrl": "https://www.instagram.com/jayw_529/"
+        }
+      ],
+      "color": "#c74389",
+      "orbit": {
+        "distance": 1.0476608245019783,
+        "angle": 2.0852683546715403
+      },
+      "size": 0.5
     }
   ]
 }
