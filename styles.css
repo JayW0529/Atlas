@@ -43,14 +43,15 @@ svg { display: block; width: 1.1rem; height: 1.1rem; flex: none; }
 .galaxy-photo { container-type: size; overflow: clip; }
 .galaxy-photo picture { display: block; width: 100%; height: 100%; }
 .galaxy-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 52%; opacity: .95; }
-.galaxy-photo-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
+.galaxy-photo-base, .galaxy-photo-stars { position: absolute; inset: 0; width: 100%; height: 100%; }
+.galaxy-photo-base { opacity: .95; }
 .galaxy-breath-map {
   position: absolute; left: 50%; top: 52%; translate: -50% -52%;
   width: max(100%, 150cqh); height: max(100%, calc(100cqw * 2 / 3));
 }
 .galaxy-breath-map span {
   position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; rotate: -31deg;
-  width: 40%; height: 34%;
+  width: 40%; height: 34%; --breath-color: 197 153 250;
 }
 .galaxy-breath-map span::before, .galaxy-breath-map span::after {
   content: ""; position: absolute; inset: 0;
@@ -58,27 +59,38 @@ svg { display: block; width: 1.1rem; height: 1.1rem; flex: none; }
   animation-timing-function: ease-in-out; animation-iteration-count: infinite;
 }
 .galaxy-breath-map span::before {
-  background: radial-gradient(ellipse, #070511a0, #09061665 32%, #09061629 56%, #0906160a 70%, transparent 86%);
+  background: radial-gradient(ellipse, #08030fb3, #11041883 30%, #10051b3b 53%, #0906160d 71%, transparent 88%);
   opacity: 0; animation-name: galaxy-local-dim;
 }
 .galaxy-breath-map span::after {
-  background: radial-gradient(ellipse, #c0a5f563, #c3aff538 30%, #c3aff515 52%, #c3aff504 70%, transparent 86%);
+  background: radial-gradient(ellipse, rgb(var(--breath-color) / .66), rgb(var(--breath-color) / .36) 27%,
+    rgb(var(--breath-color) / .14) 52%, rgb(var(--breath-color) / .035) 72%, transparent 89%);
   mix-blend-mode: screen; opacity: 0; animation-name: galaxy-local-brighten;
 }
 .galaxy-breath-map span:nth-child(1) { --x: 8%; --y: 81%; --period: 13.2s; --phase: -3.4s; }
-.galaxy-breath-map span:nth-child(2) { --x: 21%; --y: 68%; --period: 17.4s; --phase: -13s; }
+.galaxy-breath-map span:nth-child(2) { --x: 21%; --y: 68%; --period: 17.4s; --phase: -13s; --breath-color: 250 105 159; }
 .galaxy-breath-map span:nth-child(3) { --x: 34%; --y: 59%; --period: 15.8s; --phase: -7.5s; }
-.galaxy-breath-map span:nth-child(4) { --x: 49%; --y: 46%; --period: 19s; --phase: -3.2s; }
+.galaxy-breath-map span:nth-child(4) {
+  --x: 49%; --y: 46%; --period: 13.4s; --phase: -1.8s; --breath-color: 249 205 246;
+  width: 44%; height: 35%;
+}
+.galaxy-breath-map span:nth-child(4)::after { animation-name: galaxy-core-breath; }
 .galaxy-breath-map span:nth-child(5) { --x: 63%; --y: 35%; --period: 14.1s; --phase: -9.4s; }
-.galaxy-breath-map span:nth-child(6) { --x: 77%; --y: 24%; --period: 18.6s; --phase: -14.1s; }
+.galaxy-breath-map span:nth-child(6) { --x: 77%; --y: 24%; --period: 18.6s; --phase: -14.1s; --breath-color: 236 108 169; }
 .galaxy-breath-map span:nth-child(7) { --x: 91%; --y: 12%; --period: 16.7s; --phase: -4.6s; }
 @keyframes galaxy-local-dim {
-  0%, 100% { opacity: .50; }
-  50% { opacity: .03; }
+  0%, 100% { opacity: .69; }
+  50% { opacity: .04; }
 }
 @keyframes galaxy-local-brighten {
-  0%, 100% { opacity: .04; }
-  50% { opacity: .64; }
+  0%, 100% { opacity: .045; }
+  50% { opacity: .82; }
+}
+@keyframes galaxy-core-breath {
+  0%, 100% { opacity: .05; }
+  26% { opacity: .28; }
+  43% { opacity: .96; }
+  69% { opacity: .32; }
 }
 :is(.galaxy-starfield, .discord-banner-starfield) span {
   position: absolute;
@@ -751,7 +763,6 @@ dialog {
   .galaxy-photo, .galaxy-starfield, .galaxy-starfield span, .galaxy-mist, .nebula-glow,
   .galaxy-breath-map span::before, .galaxy-breath-map span::after, .galaxy-radiance::after,
   .atlas-profile-motion .discord-banner-starfield span { animation: none; }
-  .galaxy-photo-stars { display: none; }
 }
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
