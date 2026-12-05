@@ -21,6 +21,13 @@
         "caption": ""
       },
       "blocks": []
+    },
+    {
+      "id": "7a8aa72e-1f62-4bd8-a6cd-7b4a6c4d9f83",
+      "parent": "atlas",
+      "name": "New satellite",
+      "theme": 0,
+      "blocks": []
     }
   ]
 }
