@@ -100,6 +100,13 @@
       "name": "New satellite",
       "theme": 1,
       "blocks": []
+    },
+    {
+      "id": "5961f1f4-e114-422f-bf56-f4ed5635724d",
+      "parent": "a9223990-471c-47f5-a777-3eb0e6e4dc2f",
+      "name": "New satellite",
+      "theme": 0,
+      "blocks": []
     }
   ]
 }
