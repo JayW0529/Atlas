@@ -214,6 +214,19 @@
               }
             }
           ]
+        },
+        {
+          "id": "c3724468-b885-4aa3-8150-d571a8660a6a",
+          "type": "image",
+          "box": {
+            "x": 15,
+            "y": 18,
+            "w": 36,
+            "h": 40
+          },
+          "src": "./assets/uploads/edaba6034e3c0524127d8fe548aa6b14e6429f2c4d37a38db9963fdde3fdb761.webp",
+          "alt": "",
+          "fit": "cover"
         }
       ],
       "orbit": {
