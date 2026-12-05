@@ -20,7 +20,10 @@
       "orbitLabel": {
         "caption": "ABOUT ME",
         "icon": "sparkle",
-        "opacity": 1
+        "opacity": 1,
+        "textStyle": {
+          "font": "arial"
+        }
       },
       "blocks": []
     },
