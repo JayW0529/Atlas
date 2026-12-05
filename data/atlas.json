@@ -83,6 +83,9 @@
           "appearance": {
             "outline": false,
             "shape": "rounded"
+          },
+          "textStyle": {
+            "align": "right"
           }
         }
       ]
