@@ -1,17 +1,22 @@
+import { configuredOrbitTrack } from "./orbit-paths.js";
+
 export const ROOT = "atlas";
 export const satelliteSizeRange = { min: .5, max: .66, step: .01 };
 export const moonSizeRange = { ...satelliteSizeRange, min: .1 };
 
 export const controls = [
   ["intensity", "Starlight intensity", 0, 3, .1],
-  ["starSize", "Default star size", .7, 1.5, .05],
-  ["satelliteSize", "Default satellite size", satelliteSizeRange.min, satelliteSizeRange.max, satelliteSizeRange.step],
-  ["homeMoonSize", "Default moon size on home map", moonSizeRange.min, moonSizeRange.max, moonSizeRange.step],
-  ["moonSize", "Default moon size inside parent orbit", moonSizeRange.min, moonSizeRange.max, moonSizeRange.step],
+  ["starSize", "Star size", .7, 1.5, .01],
   ["spacing", "Satellite spacing", .72, 1.24, .02],
-  ["speed", "Satellite orbit speed", 0, 3, .1],
-  ["moonSpeed", "Moon orbit speed", 0, 3, .1],
 ];
+export const orbitSpeedRange = { min: 0, max: 3, step: .1 };
+
+const moonDistances = [.52, .66, .80, .94, 1.08, 1.22];
+
+export function defaultOrbitRadius(parent, index, count) {
+  if (parent !== ROOT) return moonDistances[index % moonDistances.length];
+  return count === 4 ? [1, .65, .91, .78][index] : [.66, .83, .98, .76, .94][index % 5];
+}
 
 export const defaults = {
   color: "#cbb1ff", intensity: 1, starSize: 1, satelliteSize: .57, homeMoonSize: .57, moonSize: .57,
@@ -103,6 +108,34 @@ export function upgradeState(state) {
       if (page.id !== ROOT && page.parent !== ROOT && page.size !== undefined) page.homeSize ??= page.size;
     }
   }
+  const root = state.pages.find(page => page.id === ROOT);
+  if (root?.size !== undefined) {
+    state.settings.starSize = root.size;
+    delete root.size;
+  }
+
+  // Preserve previously inherited sizes as per-satellite sizes.
+  for (const parent of state.pages) {
+    const family = childrenOf(state, parent.id);
+    const tracks = parent.orbitTracks ?? [];
+    const primary = parent.id === ROOT;
+    const sizeKey = primary ? "satelliteSize" : "moonSize";
+    for (const [index, page] of family.entries()) {
+      const distance = page.orbit?.distance ?? defaultOrbitRadius(parent.id, index, family.length);
+      const track = configuredOrbitTrack(distance, tracks);
+      const size = track?.size ?? state.settings[sizeKey];
+      if (page.size === undefined && size !== defaults[sizeKey]) page.size = size;
+      const homeSize = track?.homeSize ?? state.settings.homeMoonSize;
+      if (!primary && page.homeSize === undefined && homeSize !== defaults.homeMoonSize) page.homeSize = homeSize;
+    }
+    for (const track of tracks) {
+      delete track.size;
+      delete track.homeSize;
+    }
+  }
+  state.settings.satelliteSize = defaults.satelliteSize;
+  state.settings.moonSize = defaults.moonSize;
+  state.settings.homeMoonSize = defaults.homeMoonSize;
   return state;
 }
 

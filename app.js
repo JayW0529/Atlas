@@ -1,4 +1,4 @@
-import { ROOT, bound, childrenOf, controls, defaults, el, getThemes, icon, initialState, newPage } from "./model.js";
+import { ROOT, bound, childrenOf, controls, defaultOrbitRadius, defaults, el, getThemes, icon, initialState, newPage, orbitSpeedRange } from "./model.js";
 import { attachEditor, makeSlide } from "./editor.js";
 import { makeOrbitLabel, orbitCaption, refreshBlock } from "./appearance.js";
 import { createEffects, setCursorColor } from "./effects.js";
@@ -28,9 +28,11 @@ let previewSettings = null;
 let previewOrbitTracks = null;
 let signedIn = false;
 let editing = false;
+let editorEvents;
 let orbits = [];
 let orbitSize = viewSize();
 let geometry = { x: 0, y: 0, centerDiameter: 0, maxSatellite: 0 };
+let homeGeometry = geometry;
 let sceneTime = 0;
 let orbitTime = 0;
 let moonTime = 0;
@@ -131,21 +133,8 @@ function orbitPhase(track, moon) {
   return trackPhases.get(track) ?? (moon ? moonTime : orbitTime);
 }
 
-function defaultBodySize(page, settings, track) {
-  if (page.id === ROOT) return settings.starSize;
-  return track?.size ?? (page.parent === ROOT ? settings.satelliteSize : settings.moonSize);
-}
-
-function defaultOrbitRadius(parent, index, count) {
-  if (parent !== ROOT) return moonDistances[index % moonDistances.length];
-  return count === 4 ? [1, .65, .91, .78][index] : [.66, .83, .98, .76, .94][index % 5];
-}
-
-function pageTrack(page) {
-  if (page.id === ROOT) return null;
-  const siblings = childrenOf(state, page.parent);
-  const distance = page.orbit?.distance ?? defaultOrbitRadius(page.parent, siblings.indexOf(page), siblings.length);
-  return orbitTrackFor(page, distance);
+function defaultBodySize(page) {
+  return page.parent === ROOT ? defaults.satelliteSize : defaults.moonSize;
 }
 
 function setOrbitDiameter(element, diameter, isMoon) {
@@ -161,25 +150,22 @@ function calculateGeometry() {
   const center = findPage(centerId);
   const baseline = mobile ? bound(width * .34, 78, 164) : bound(Math.min(width * .173, height * .33), 100, 247);
   const primary = childrenOf(state, ROOT);
-  const primarySizes = primary.map((page, index) => {
-    const track = orbitTrackFor(page, page.orbit?.distance ?? defaultOrbitRadius(ROOT, index, primary.length));
-    return page.size ?? defaultBodySize(page, settings, track);
-  });
+  const primarySizes = primary.map(page => page.size ?? defaultBodySize(page));
   const largestPrimaryScale = Math.max(0, ...primarySizes);
   const heightLimit = Math.max(30, (height - 40) / (1 + 2 * Math.max(.39, largestPrimaryScale)));
-  const rootDiameter = Math.min(baseline * (root.size ?? settings.starSize), heightLimit);
+  const rootDiameter = Math.min(baseline * settings.starSize, heightLimit);
   const centerDiameter = center === root ? rootDiameter : rootDiameter * primarySizes[primary.indexOf(center)] * 1.32;
   let maxSatellite = 0;
   for (const orbit of orbits) {
     orbit.track = orbitTrackFor(orbit.page, requestedDistance(orbit));
-    const scale = orbit.page ? orbit.page.size ?? defaultBodySize(orbit.page, settings, orbit.track) : .39;
+    const scale = orbit.page ? orbit.page.size ?? defaultBodySize(orbit.page) : .39;
     orbit.diameter = centerDiameter * scale;
     setOrbitDiameter(orbit.element, orbit.diameter, Boolean(orbit.page && center !== root));
     maxSatellite = Math.max(maxSatellite, orbit.diameter);
     orbit.maxMoonDiameter = 0;
     for (const moon of orbit.moons) {
       moon.track = orbitTrackFor(moon.page, requestedDistance(moon));
-      moon.diameter = moon.page ? orbit.diameter * (moon.page.homeSize ?? moon.track?.homeSize ?? settings.homeMoonSize) : 34;
+      moon.diameter = moon.page ? orbit.diameter * (moon.page.homeSize ?? defaults.homeMoonSize) : 34;
       setOrbitDiameter(moon.element, moon.diameter, Boolean(moon.page));
       if (moon.page) orbit.maxMoonDiameter = Math.max(orbit.maxMoonDiameter, moon.diameter);
     }
@@ -189,8 +175,11 @@ function calculateGeometry() {
     centerDiameter, maxSatellite,
   };
   const largestPrimary = largestPrimaryScale * rootDiameter;
-  const homeAxes = orbitAxes(orbitSize, settings.spacing, rootDiameter, largestPrimary);
-  const compact = !satelliteView && homeAxes.x / homeAxes.y <= 1.6 / 2;
+  homeGeometry = {
+    ...orbitAxes(orbitSize, settings.spacing, rootDiameter, largestPrimary),
+    centerDiameter: rootDiameter, maxSatellite: largestPrimary,
+  };
+  const compact = !satelliteView && homeGeometry.x / homeGeometry.y <= 1.6 / 2;
   const compactHome = compact && centerId === ROOT;
   const displayDiameter = compactHome ? Math.min(width, height) * .82 : centerDiameter;
   document.body.classList.toggle("compact-orbit", compactHome);
@@ -227,18 +216,17 @@ function positionBody(element, x, y) {
 }
 
 const moonAngleOffsets = [0, -.52, .52, -1.05, 1.05, -1.57, 1.57, -2.1, 2.1, -2.62, 2.62, Math.PI];
-const moonDistances = [.52, .66, .80, .94, 1.08, 1.22];
 const fullTurn = Math.PI * 2;
 const normalizeAngle = angle => (angle % fullTurn + fullTurn) % fullTurn;
 const requestedDistance = body => body.page?.orbit?.distance ?? body.radius;
 
-function orbitRange() {
+function orbitRange({ x, y, centerDiameter, maxSatellite } = geometry) {
   const max = Math.max(.25, Math.min(1.35,
-    (orbitSize.width / 2 - geometry.maxSatellite / 2 - 12) / geometry.x,
-    (orbitSize.height / 2 - geometry.maxSatellite / 2 - 12) / geometry.y,
+    (orbitSize.width / 2 - maxSatellite / 2 - 12) / x,
+    (orbitSize.height / 2 - maxSatellite / 2 - 12) / y,
   ));
   const min = Math.min(max, Math.max(.25,
-    (geometry.centerDiameter / 2 + geometry.maxSatellite / 2 + 8) / Math.min(geometry.x, geometry.y),
+    (centerDiameter / 2 + maxSatellite / 2 + 8) / Math.min(x, y),
   ));
   return { min, max };
 }
@@ -256,6 +244,88 @@ function resolveOrbitFamily(bodies, min, max) {
     body.trackDistance = frozen?.distance ?? body.track?.distance ?? shared?.get(id) ?? requestedDistance(body);
     body.distance = bound(body.trackDistance, min, max);
   }
+}
+
+function orbitLines(bodies) {
+  const groups = new Map();
+  for (const body of bodies) {
+    if (!body.page) continue;
+    const distance = body.trackDistance;
+    if (!groups.has(distance)) groups.set(distance, []);
+    groups.get(distance).push(body.page);
+  }
+  return [...groups].sort(([a], [b]) => a - b).map(([distance, pages], index) => ({
+    distance, pages, name: "Line " + (index + 1),
+  }));
+}
+
+function orbitLinesOf(parent) {
+  if (parent === centerId) return orbitLines(orbits);
+  if (centerId === ROOT) {
+    const orbit = orbits.find(body => body.page?.id === parent);
+    return orbitLines(orbit?.moons ?? []);
+  }
+
+  const pages = childrenOf(state, parent);
+  const bodies = pages.map((page, index) => {
+    const radius = defaultOrbitRadius(parent, index, pages.length);
+    return { page, radius, track: orbitTrackFor(page, page.orbit?.distance ?? radius) };
+  });
+  const { min, max } = orbitRange(homeGeometry);
+  resolveOrbitFamily(bodies, min, max);
+  return orbitLines(bodies);
+}
+
+function lineMembers(line) {
+  const names = line.pages.slice(0, 3).map(page => page.name).join(", ");
+  return names + (line.pages.length > 3 ? " +" + (line.pages.length - 3) : "");
+}
+
+function pinLineMembers(line, except) {
+  for (const page of line.pages) {
+    if (page !== except && page.orbit?.distance !== line.distance) {
+      page.orbit = { ...page.orbit, distance: line.distance };
+    }
+  }
+}
+
+function satelliteLineField(page) {
+  const select = el("select");
+  let lines, current;
+  function refresh() {
+    lines = orbitLinesOf(page.parent);
+    current = lines.find(line => line.pages.includes(page));
+    select.replaceChildren(...lines.map(line => el("option", {
+      value: line.distance, text: line.name + " · " + lineMembers(line),
+    })));
+    if (current) select.value = current.distance;
+    select.disabled = !current || lines.length < 2;
+  }
+
+  select.addEventListener("change", () => {
+    const next = lines.find(line => line.distance === Number(select.value));
+    if (!current || !next || next === current) return;
+    pinLineMembers(current, page);
+    pinLineMembers(next);
+    const distance = next.distance;
+    const path = { ...page.orbit, distance };
+    if (path.angle !== undefined) {
+      const moon = page.parent !== ROOT;
+      const before = orbitPhase(orbitTrackFor(page, current.distance), moon);
+      const after = orbitPhase(orbitTrackFor(page, distance), moon);
+      path.angle = normalizeAngle(path.angle + before - after);
+    }
+    page.orbit = path;
+    const parent = findPage(page.parent);
+    if (current.pages.length === 1 && parent.orbitTracks) {
+      parent.orbitTracks = parent.orbitTracks.filter(track => track.distance !== current.distance);
+    }
+    calculateGeometry();
+    refresh();
+    changePending();
+  });
+  refresh();
+  return el("label", { className: "field" }, [el("span", { text: "Satellite line" }), select]);
 }
 
 function moonSpacing(parent) {
@@ -481,7 +551,7 @@ function renderMap() {
   const total = children.length + Number(add);
   orbits = children.map((page, index) => {
     const moons = home ? childrenOf(state, page.id).map((child, moonIndex) => ({
-      page: child, radius: moonDistances[moonIndex % moonDistances.length], element: bodyButton(child, false, true),
+      page: child, radius: defaultOrbitRadius(page.id, moonIndex), element: bodyButton(child, false, true),
     })) : [];
     if (editing && home) moons.push({ element: addButton(page, true), radius: .25 });
     return {
@@ -568,7 +638,77 @@ function openImageLink(destination, trigger) {
   ui["image-link-dialog"].showModal();
 }
 
+function deleteSatellite(page, children) {
+  const lines = orbitLinesOf(page.parent);
+  for (const line of lines) pinLineMembers(line, page);
+  const parent = findPage(page.parent);
+  if (parent.orbitTracks) {
+    const occupied = new Set(lines.filter(line => line.pages.some(member => member !== page)).map(line => line.distance));
+    parent.orbitTracks = parent.orbitTracks.filter(track => occupied.has(track.distance));
+  }
+  const removed = new Set([page.id, ...children.map(child => child.id)]);
+  state.pages = state.pages.filter(item => !removed.has(item.id));
+  if (removed.has(centerId)) {
+    centerId = page.parent;
+    orbitSky = neutralCamera;
+  }
+  detailId = null;
+  hideDetail();
+  renderMap();
+  ui.bodies.querySelector(".central")?.focus({ preventScroll: true });
+  changePending();
+  persist().then(() => showToast("Satellite deleted."), error => showToast(error.message));
+}
+
+function confirmSatelliteDeletion(page) {
+  if (page.id === ROOT || page.id !== detailId || !editing) return;
+  const children = childrenOf(state, page.id);
+  const name = "“" + page.name + "”";
+  const consequence = children.length
+    ? "Delete " + name + ", its page, and its " + children.length + (children.length === 1 ? " moon?" : " moons?")
+    : "Delete " + name + " and its page?";
+  const dialog = el("dialog", {
+    className: "delete-dialog", "aria-labelledby": "delete-satellite-title", "aria-describedby": "delete-satellite-description",
+  });
+  const cancel = el("button", { type: "button", className: "secondary", text: "Cancel" });
+  const submit = el("button", { type: "submit", className: "secondary delete-satellite", text: "Continue" });
+  const actions = el("div", { className: "form-actions" }, [cancel, submit]);
+  const form = el("form", {}, [
+    el("div", { className: "dialog-heading" }, [el("div", {}, [
+      el("h2", { id: "delete-satellite-title", text: "Delete satellite?" }),
+      el("p", { id: "delete-satellite-description", text: consequence }),
+    ])]),
+    actions,
+  ]);
+  let input;
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!input) {
+      input = el("input", {
+        type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: "false", required: "",
+      });
+      form.insertBefore(el("label", { className: "field" }, [
+        el("span", { text: "Type delete to confirm" }), input,
+      ]), actions);
+      submit.textContent = "Delete Satellite";
+      submit.disabled = true;
+      input.addEventListener("input", () => { submit.disabled = input.value !== "delete"; });
+      input.focus();
+    } else if (input.value === "delete") {
+      dialog.close();
+      deleteSatellite(page, children);
+    }
+  });
+  cancel.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.append(el("div", { className: "dialog-inner" }, [form]));
+  document.body.append(dialog);
+  dialog.showModal();
+  cancel.focus();
+}
+
 function renderDetail(start = null) {
+  editorEvents?.abort();
   clearCamera();
   const page = findPage(detailId);
   const theme = getThemes(page);
@@ -584,10 +724,14 @@ function renderDetail(start = null) {
   if (editing) {
     const inspector = el("aside", { className: "orbit-editor", "aria-label": "Page editor" });
     ui.detail.append(inspector);
-    const track = pageTrack(page);
+    const satellite = page.id !== ROOT;
+    editorEvents = new AbortController();
     attachEditor(page, content, inspector, {
-      defaultSize: defaultBodySize(page, state.settings, track),
-      defaultHomeSize: track?.homeSize ?? state.settings.homeMoonSize,
+      signal: editorEvents.signal,
+      defaultSize: defaultBodySize(page),
+      defaultHomeSize: defaults.homeMoonSize,
+      lineField: satellite ? satelliteLineField(page) : null,
+      onDelete: satellite ? () => confirmSatelliteDeletion(page) : null,
       trackUpload,
       storeImage: async src => (await api("images", { method: "POST", body: { src } })).src,
       onChange: (sizeChanged, colorChanged) => {
@@ -626,6 +770,7 @@ function renderDetail(start = null) {
 }
 
 function hideDetail() {
+  editorEvents?.abort();
   clearCamera();
   ui.detail.hidden = true;
   ui.detail.replaceChildren();
@@ -732,12 +877,13 @@ function openPage(page, button, isCenter = false, moonPreview = false) {
     return;
   }
   const start = button && viewRect(button);
-  if (!isCenter && !moonPreview && (page.parent ?? ROOT) !== centerId) {
+  const recenter = !isCenter && !moonPreview && (page.parent ?? ROOT) !== centerId;
+  if (recenter) {
     centerId = page.parent ?? ROOT;
     orbitTime = 0;
-    renderMap();
   }
   detailId = page.id;
+  if (recenter || !ui.bodies.querySelector('[data-page="' + page.id + '"]')) renderMap();
   renderDetail(start);
 }
 
@@ -877,47 +1023,33 @@ function endSettingsPreview(event) {
 }
 
 function showSettings() {
-  const body = dialogShell("Orbit settings", "Set defaults for the map or customize a satellite line.");
+  const body = dialogShell("Orbit settings", "Adjust the star and the speed of each satellite line.");
   previewSettings = { ...state.settings };
   const center = findPage(centerId);
-  const draft = {
-    centerId,
-    tracks: new Map((center.orbitTracks ?? []).map(track => [track.distance, track])),
-    members: new Map(),
-    edited: new Set(),
-  };
+  const originalTracks = new Map((center.orbitTracks ?? []).map(track => [track.distance, track]));
+  const draft = { centerId, tracks: new Map(originalTracks), members: new Map(), edited: new Set() };
   previewOrbitTracks = draft;
 
-  const groups = new Map();
-  for (const orbit of orbits) {
-    if (!orbit.page) continue;
-    if (!groups.has(orbit.trackDistance)) groups.set(orbit.trackDistance, []);
-    groups.get(orbit.trackDistance).push(orbit.page);
-  }
-  const lines = [...groups].sort(([a], [b]) => a - b);
-  const scope = el("select", { id: "settings-scope" }, [
-    el("option", { value: "", text: "Map defaults" }),
-    ...lines.map(([, pages], index) => {
-      const names = pages.slice(0, 2).map(page => page.name).join(", ");
-      const remaining = pages.length > 2 ? " +" + (pages.length - 2) : "";
-      return el("option", { value: index, text: "Line " + (index + 1) + " · " + names + remaining });
-    }),
-  ]);
-  const scopeField = el("label", { className: "field settings-scope" }, [
-    el("span", { text: "Apply to" }), scope,
-  ]);
-  const lineKeys = centerId === ROOT ?
-    { satelliteSize: "size", speed: "speed" } :
-    { homeMoonSize: "homeSize", moonSize: "size", moonSpeed: "speed" };
+  const lines = orbitLines(orbits);
+  const speedDefault = centerId === ROOT ? state.settings.speed : state.settings.moonSpeed;
+  const settingKeys = ["color", ...controls.map(([key]) => key)];
   const fields = el("div");
   const save = el("button", { type: "submit", className: "primary", text: "Save settings" });
   const editMode = el("button", { type: "button", className: "secondary", text: "Edit Mode" });
   const reset = el("button", { type: "button", className: "secondary", text: "Reset" });
   const status = el("p", { className: "form-status", role: "status" });
 
-  function editableTrack(distance, pages) {
+  function setLineSpeed(line, speed) {
+    const { distance, pages } = line;
+    const original = originalTracks.get(distance);
+    if (speed === original?.speed) {
+      if (original) draft.tracks.set(distance, original);
+      else draft.tracks.delete(distance);
+      draft.edited.delete(distance);
+      for (const page of pages) draft.members.delete(page.id);
+      return;
+    }
     if (!draft.edited.has(distance)) {
-      const original = draft.tracks.get(distance);
       const track = { ...original, distance };
       const phase = trackPhases.get(original);
       if (phase !== undefined) trackPhases.set(track, phase);
@@ -925,72 +1057,70 @@ function showSettings() {
       draft.edited.add(distance);
       for (const page of pages) draft.members.set(page.id, track);
     }
-    return draft.tracks.get(distance);
+    const track = draft.tracks.get(distance);
+    if (speed === undefined) delete track.speed;
+    else track.speed = speed;
+  }
+
+  function sliderField({ id, label, range, value, formatted, update, members }) {
+    const input = el("input", { type: "range", ...range, value, id });
+    const output = el("output", { for: id, text: formatted(input.value) });
+    input.addEventListener("pointerdown", startSettingsPreview);
+    input.addEventListener("lostpointercapture", endSettingsPreview);
+    input.addEventListener("input", () => {
+      update(Number(input.value));
+      output.textContent = formatted(input.value);
+      calculateGeometry();
+    });
+    return el("div", { className: "field" }, [
+      el("div", { className: "form-row" }, [el("label", { for: id, text: label }), output]),
+      ...(members ? [el("p", { className: "line-members", text: members })] : []),
+      input,
+    ]);
   }
 
   function renderFields() {
-    const line = scope.value === "" ? null : lines[Number(scope.value)];
-    const rows = [];
-    if (!line) {
-      const color = el("input", { type: "color", value: previewSettings.color });
-      color.addEventListener("input", () => {
-        previewSettings.color = color.value;
-        setCursorColor(color.value);
-      });
-      rows.push(el("label", { className: "field form-row" }, [el("span", { text: "Cursor color" }), color]));
-    }
-    for (const [key, label, min, max, step] of controls) {
-      const property = line ? lineKeys[key] : key;
-      if (!property) continue;
-      const value = (line ? draft.tracks.get(line[0])?.[property] : undefined) ?? previewSettings[key];
-      const formatted = number => property === "speed" || property === "moonSpeed" ?
-        Number(number).toFixed(1) + "×" : Math.round(number * 100) + "%";
-      const input = el("input", { type: "range", min, max, step, value, id: "setting-" + key });
-      const output = el("output", { for: input.id, text: formatted(value) });
-      input.addEventListener("pointerdown", startSettingsPreview);
-      input.addEventListener("lostpointercapture", endSettingsPreview);
-      input.addEventListener("input", () => {
-        const target = line ? editableTrack(...line) : previewSettings;
-        target[property] = Number(input.value);
-        output.textContent = formatted(input.value);
-        calculateGeometry();
-      });
-      rows.push(el("div", { className: "field" }, [
-        el("div", { className: "form-row" }, [el("label", { for: input.id, text: label }), output]), input,
+    const color = el("input", { type: "color", value: previewSettings.color });
+    color.addEventListener("input", () => {
+      previewSettings.color = color.value;
+      setCursorColor(color.value);
+    });
+    const colorField = el("label", { className: "field form-row" }, [el("span", { text: "Cursor color" }), color]);
+    const general = controls.map(([key, label, min, max, step]) => sliderField({
+      id: "setting-" + key, label, range: { min, max, step }, value: previewSettings[key],
+      formatted: value => Math.round(value * 100) + "%",
+      update: value => { previewSettings[key] = value; },
+    }));
+    const lineFields = lines.map((line, index) => sliderField({
+      id: "setting-line-speed-" + (index + 1), label: line.name + " speed",
+      range: orbitSpeedRange, value: draft.tracks.get(line.distance)?.speed ?? speedDefault,
+      formatted: value => Number(value).toFixed(1) + "×", update: value => setLineSpeed(line, value),
+      members: lineMembers(line),
+    }));
+    fields.replaceChildren(colorField, ...general);
+    if (lineFields.length) {
+      fields.append(el("fieldset", { className: "line-settings" }, [
+        el("legend", { text: "Satellite lines" }), ...lineFields,
       ]));
     }
-    reset.textContent = line ? "Use map defaults" : "Reset";
-    fields.replaceChildren(...rows);
   }
-  scope.addEventListener("change", renderFields);
+
   reset.addEventListener("click", () => {
-    if (scope.value === "") {
-      previewSettings = { ...defaults };
-      setCursorColor(defaults.color);
-    } else {
-      const [distance, pages] = lines[Number(scope.value)];
-      if (center.orbitTracks?.some(track => track.distance === distance)) {
-        const track = editableTrack(distance, pages);
-        for (const property of Object.values(lineKeys)) delete track[property];
-      } else {
-        draft.tracks.delete(distance);
-        draft.edited.delete(distance);
-        for (const page of pages) draft.members.delete(page.id);
-      }
-    }
+    for (const key of settingKeys) previewSettings[key] = defaults[key];
+    for (const line of lines) setLineSpeed(line, undefined);
+    setCursorColor(previewSettings.color);
     renderFields();
     calculateGeometry();
   });
 
   async function commitSettings() {
-    const defaultsChanged = Object.keys(defaults).some(key => previewSettings[key] !== state.settings[key]);
-    if (defaultsChanged || draft.edited.size) {
+    const settingsChanged = settingKeys.some(key => previewSettings[key] !== state.settings[key]);
+    if (settingsChanged || draft.edited.size) {
       state.settings = { ...previewSettings };
       if (draft.edited.size) {
         center.orbitTracks = [...draft.tracks.values()];
-        for (const [id, track] of draft.members) {
-          const page = findPage(id);
-          page.orbit = { ...page.orbit, distance: track.distance };
+        for (const line of lines) {
+          if (draft.edited.has(line.distance)) pinLineMembers(line);
         }
       }
       changePending();
@@ -1000,11 +1130,12 @@ function showSettings() {
       await persist();
     }
   }
+
   async function complete(openEditor) {
     save.disabled = true;
     editMode.disabled = true;
     reset.disabled = true;
-    scope.disabled = true;
+    fields.inert = true;
     status.textContent = "";
     try {
       await commitSettings();
@@ -1017,12 +1148,11 @@ function showSettings() {
       save.disabled = false;
       editMode.disabled = false;
       reset.disabled = false;
-      scope.disabled = false;
+      fields.inert = false;
     }
   }
   const form = el("form", {}, [
-    ...(lines.length ? [scopeField] : []), fields, status,
-    el("div", { className: "form-actions" }, [reset, editMode, save]),
+    fields, status, el("div", { className: "form-actions" }, [reset, editMode, save]),
   ]);
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -1032,7 +1162,7 @@ function showSettings() {
   renderFields();
   body.append(form);
   ui["settings-dialog"].replaceChildren(body);
-  (lines.length ? scope : editMode).focus();
+  editMode.focus();
 }
 
 function layoutSatelliteView() {
@@ -1114,7 +1244,7 @@ window.addEventListener("pointercancel", endSettingsPreview, { capture: true });
 window.addEventListener("blur", endSettingsPreview);
 
 document.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || ui["settings-dialog"].open || ui["image-link-dialog"].open) return;
+  if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
   if (navigateBack()) event.preventDefault();
 });
 

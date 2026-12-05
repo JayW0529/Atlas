@@ -86,8 +86,10 @@ async function imageData(file) {
   }
 }
 
-export function attachEditor(page, preview, panel, { onChange, trackUpload, defaultSize, defaultHomeSize, storeImage = src => src }) {
-  let selectedId = page.blocks[0]?.id;
+export function attachEditor(page, preview, panel, {
+  onChange, trackUpload, defaultSize, defaultHomeSize, lineField, onDelete, signal, storeImage = src => src,
+}) {
+  let selectedId;
   const selected = () => page.blocks.find(block => block.id === selectedId);
   const status = el("p", { className: "form-status", role: "status" });
   const inspector = el("div");
@@ -123,9 +125,7 @@ export function attachEditor(page, preview, panel, { onChange, trackUpload, defa
   preview.parentElement.append(menu);
   let menuAnchor;
   const isMoon = page.id !== ROOT && page.parent !== ROOT;
-  const sizeRange = page.id === ROOT ? { min: .7, max: 1.5, step: .01 } :
-    page.parent === ROOT ? satelliteSizeRange : moonSizeRange;
-  const parentSizeLabel = page.id === ROOT ? "Star size" : isMoon ? "Size inside parent orbit" : "Size relative to parent";
+  const sizeRange = isMoon ? moonSizeRange : satelliteSizeRange;
   function sizeField(property, label, fallback, resetLabel) {
     const id = property === "size" ? "page-ball-size" : "page-home-moon-size";
     const slider = el("input", { type: "range", id, ...sizeRange, value: page[property] ?? fallback });
@@ -179,8 +179,10 @@ export function attachEditor(page, preview, panel, { onChange, trackUpload, defa
 
   function syncBlockSelect() {
     blockSelect.disabled = page.blocks.length === 0;
-    blockSelect.replaceChildren(...page.blocks.map((item, index) => el("option", { value: item.id, text: blockName(item, index) })));
-    if (!page.blocks.length) blockSelect.append(el("option", { value: "", text: "No blocks" }));
+    blockSelect.replaceChildren(
+      el("option", { value: "", text: page.blocks.length ? "No block selected" : "No blocks" }),
+      ...page.blocks.map((item, index) => el("option", { value: item.id, text: blockName(item, index) })),
+    );
     blockSelect.value = selectedId ?? "";
     syncLayerSelect();
   }
@@ -259,11 +261,14 @@ export function attachEditor(page, preview, panel, { onChange, trackUpload, defa
   }
 
   function selectBlock(element, block) {
-    if (selectedId === block.id) return;
-    selectedId = block.id;
+    if (selectedId === block?.id) return;
+    selectedId = block?.id;
     preview.querySelector('[aria-selected="true"]')?.setAttribute("aria-selected", "false");
-    element.setAttribute("aria-selected", "true");
-    blockSelect.value = selectedId;
+    if (element) {
+      element.setAttribute("aria-selected", "true");
+      preview.classList.remove("hide-edit-borders");
+    }
+    blockSelect.value = selectedId ?? "";
     syncLayerSelect();
     drawInspector();
   }
@@ -375,6 +380,7 @@ export function attachEditor(page, preview, panel, { onChange, trackUpload, defa
   }
 
   function drawPreview() {
+    preview.classList.remove("hide-edit-borders");
     const slide = makeSlide(page, { makeBlock: interactiveBlock });
     slide.classList.add("editable-slide");
     slide.setAttribute("role", "listbox");
@@ -400,9 +406,25 @@ export function attachEditor(page, preview, panel, { onChange, trackUpload, defa
     fields[fields.length - 1]?.focus();
   }
 
+  const detail = preview.parentElement;
+  detail.addEventListener("click", event => {
+    const target = event.target;
+    if (!(target instanceof Element) || panel.contains(target) || menu.contains(target) || target.closest("[data-block]")) return;
+    selectBlock(null);
+    preview.focus({ preventScroll: true });
+  }, { signal });
+  document.addEventListener("keydown", event => {
+    if (event.key !== " " || event.defaultPrevented || event.repeat || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (selectedId || !page.blocks.length || detail.classList.contains("is-closing") || document.querySelector("dialog[open]")) return;
+    if (event.target instanceof Element && event.target.closest("button, a, input, textarea, select, summary, [contenteditable]")) return;
+    event.preventDefault();
+    preview.classList.toggle("hide-edit-borders");
+  }, { signal });
+
   blockSelect.addEventListener("change", () => {
     const block = page.blocks.find(item => item.id === blockSelect.value);
-    if (block) selectBlock(blockElement(block), block);
+    selectBlock(block ? blockElement(block) : null, block);
   });
   layerSelect.addEventListener("change", () => {
     const action = layerActions.find(item => item.id === layerSelect.value);
@@ -430,16 +452,23 @@ export function attachEditor(page, preview, panel, { onChange, trackUpload, defa
     trackUpload(task);
   });
 
+  const deleteButton = onDelete && el("button", {
+    type: "button", className: "secondary delete-satellite", text: "Delete Satellite",
+  });
+  deleteButton?.addEventListener("click", onDelete);
+
   panel.append(
     el("h2", { text: "Edit page" }),
-    ...(isMoon ? [sizeField("homeSize", "Size on home map", defaultHomeSize, "Use home map default")] : []),
-    sizeField("size", parentSizeLabel, defaultSize, isMoon ? "Use parent orbit default" : "Use default size"),
+    ...(lineField ? [lineField] : []),
+    ...(page.id === ROOT ? [] : [sizeField("size", isMoon ? "Moon size inside parent orbit" : "Satellite size", defaultSize, "Use default size")]),
+    ...(isMoon ? [sizeField("homeSize", "Moon size on home map", defaultHomeSize, "Use default home size")] : []),
     pageDetails,
     el("div", { className: "toolbar" }, [addText, uploadButton, upload]),
     blockControls,
     inspector,
-    el("p", { className: "editor-help", text: "Drag blocks to place them. Right-click a block for layer and delete actions." }),
+    el("p", { className: "editor-help", text: "Drag blocks to place them. Right-click for block actions. Press Space with no selection to toggle editing borders." }),
     status,
+    ...(deleteButton ? [deleteButton] : []),
   );
   drawPreview();
   drawInspector();
