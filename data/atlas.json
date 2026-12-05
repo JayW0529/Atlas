@@ -41,7 +41,8 @@
           "alt": "",
           "fit": "cover",
           "appearance": {
-            "opacity": 0.86
+            "opacity": 0.86,
+            "shape": "rounded"
           }
         }
       ]
