@@ -232,13 +232,14 @@
           "id": "2fefd1af-8ccf-4119-8373-db92036d6500",
           "type": "social",
           "box": {
-            "x": 29.10490307867731,
-            "y": 36.16647662485747,
+            "x": 38.797035347776514,
+            "y": 36.50855188141391,
             "w": 60,
             "h": 36
           },
-          "platform": "instagram",
-          "instagramEmbed": true
+          "platform": "discord",
+          "instagramEmbed": true,
+          "discordMode": "personal"
         }
       ],
       "orbit": {
