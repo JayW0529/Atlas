@@ -145,7 +145,8 @@
               "start": 0,
               "end": 26,
               "style": {
-                "size": 2
+                "size": 2,
+                "bold": true
               }
             }
           ]
