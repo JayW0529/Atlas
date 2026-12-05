@@ -41,7 +41,7 @@
           "alt": "",
           "fit": "cover",
           "appearance": {
-            "opacity": 1,
+            "opacity": 0.64,
             "shape": "rounded",
             "feather": 48,
             "points": [
