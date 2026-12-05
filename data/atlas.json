@@ -34,7 +34,8 @@
       "parent": "atlas",
       "name": "New satellite",
       "theme": 0,
-      "blocks": []
+      "blocks": [],
+      "size": 0.5
     },
     {
       "id": "a451a831-5d71-44bf-9936-ffba554ca7ce",
