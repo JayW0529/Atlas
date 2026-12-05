@@ -1,11 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { discordInviteCode, socialFieldLimits, validState } from "./state-validation.js";
+import { animatedImageBytes, discordInviteCode, socialFieldLimits, uploadedImageLength, validState } from "./state-validation.js";
 
 const stateFile = "data/atlas.json";
 const shaPattern = /^[a-f0-9]{40}$/i;
-const imagePattern = /^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+=*)$/;
+const imagePattern = /^data:image\/(webp|png|jpeg|gif);base64,([A-Za-z0-9+/]+=*)$/;
 const maxStateBytes = 4_000_000;
-const maxImageLength = 620_000;
 const sessionDuration = 8 * 60 * 60;
 
 class EditorError extends Error {
@@ -159,9 +158,10 @@ async function saveState(config, input) {
 }
 
 async function saveImage(config, source) {
-  const image = typeof source === "string" && source.length <= maxImageLength && imagePattern.exec(source);
-  if (!image) throw new EditorError("Choose a JPG, PNG, or WebP image.", 400);
+  const image = typeof source === "string" && source.length <= uploadedImageLength && imagePattern.exec(source);
+  if (!image) throw new EditorError("Choose a JPG, PNG, WebP, or GIF image under 2 MB.", 400);
   const bytes = Buffer.from(image[2], "base64");
+  if (bytes.length > animatedImageBytes) throw new EditorError("Choose an image under 2 MB.", 413);
   const hash = createHash("sha256").update(bytes).digest("hex");
   const extension = image[1] === "jpeg" ? "jpg" : image[1];
   const file = "assets/uploads/" + hash + "." + extension;
@@ -266,7 +266,7 @@ export async function handleEditor(request, resource) {
       return json(await saveState(config, await readJson(request, maxStateBytes + 512)), 200, cors);
     }
     if (resource === "images" && request.method === "POST") {
-      const input = await readJson(request, maxImageLength + 64);
+      const input = await readJson(request, uploadedImageLength + 64);
       return json(await saveImage(config, input?.src), 200, cors);
     }
     return json({ error: "This editor route is unavailable." }, 404, cors);

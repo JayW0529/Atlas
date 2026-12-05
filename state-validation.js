@@ -1,6 +1,8 @@
 const imageLength = 620000;
-const imageDataPattern = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/]+=*)$/;
-const storedImagePath = /^\.\/assets\/uploads\/[a-f0-9]{64}\.(?:webp|png|jpg)$/;
+export const animatedImageBytes = 2_000_000;
+export const uploadedImageLength = Math.ceil(animatedImageBytes / 3) * 4 + 32;
+const imageDataPattern = /^data:(image\/(?:webp|png|jpeg|gif));base64,([A-Za-z0-9+/]+=*)$/;
+const storedImagePath = /^\.\/assets\/uploads\/[a-f0-9]{64}\.(?:webp|png|jpg|gif)$/;
 
 const limit = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const shortText = (value, max) => typeof value === "string" && value.length <= max;
@@ -93,6 +95,10 @@ export function discordInviteCode(value) {
     return null;
   }
 }
+export function discordCardMode(block) {
+  return block.discordMode ?? (discordInviteCode(block.linkUrl) ? "server" : "personal");
+}
+
 function validImageSource(src) {
   return imageAssets.has(src) || (shortText(src, imageLength) &&
     (imageDataPattern.test(src) || storedImagePath.test(src)));
@@ -102,7 +108,10 @@ function validSocialProfile(block) {
   return Object.hasOwn(socialPlatforms, block.platform) &&
     Object.entries(socialFieldLimits).every(([key, max]) => block[key] === undefined || shortText(block[key], max)) &&
     validImageLink(block.linkUrl) &&
+    (block.discordMode === undefined || ["personal", "server"].includes(block.discordMode)) &&
+    (block.profileAnimation === undefined || typeof block.profileAnimation === "boolean") &&
     (block.avatar === undefined || validImageSource(block.avatar)) &&
+    (block.banner === undefined || validImageSource(block.banner)) &&
     (block.qrCode === undefined || validImageSource(block.qrCode));
 }
 
