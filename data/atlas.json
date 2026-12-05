@@ -111,6 +111,13 @@
         "distance": 0.773946818915158,
         "angle": 5.302960741179108
       }
+    },
+    {
+      "id": "24d400df-2511-4d93-b243-2cc2fdc9374c",
+      "parent": "a9223990-471c-47f5-a777-3eb0e6e4dc2f",
+      "name": "New satellite",
+      "theme": 1,
+      "blocks": []
     }
   ]
 }
