@@ -82,7 +82,7 @@
           "size": 1,
           "appearance": {
             "outline": true,
-            "shape": "circle"
+            "shape": "rounded"
           }
         }
       ]
