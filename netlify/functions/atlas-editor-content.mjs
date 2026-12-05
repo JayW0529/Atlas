@@ -6,5 +6,5 @@ export default request => {
 };
 
 export const config = {
-  path: ["/atlas-api/state", "/atlas-api/images", "/atlas-api/discord"],
+  path: ["/atlas-api/state", "/atlas-api/images", "/atlas-api/discord", "/atlas-api/media", "/atlas-api/discord-connect", "/atlas-api/discord-profile"],
 };
