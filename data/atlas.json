@@ -162,6 +162,17 @@
           "src": "./assets/uploads/cb28ae4da276517a04f25cb7bdb3cc73d1d80cf2f36aa5189a8252b08f2d4901.webp",
           "alt": "",
           "fit": "cover"
+        },
+        {
+          "id": "18cc62a0-20e8-4227-bc6c-b373d7c3add0",
+          "type": "social",
+          "box": {
+            "x": 20,
+            "y": 29,
+            "w": 60,
+            "h": 36
+          },
+          "platform": "instagram"
         }
       ],
       "orbit": {
