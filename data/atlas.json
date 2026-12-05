@@ -27,7 +27,21 @@
           "italic": false
         }
       },
-      "blocks": []
+      "blocks": [
+        {
+          "id": "d251f752-09da-495c-865c-3ea3e9cf9e05",
+          "type": "image",
+          "box": {
+            "x": 53.42645381984037,
+            "y": 20.394526795895096,
+            "w": 36,
+            "h": 40
+          },
+          "src": "./assets/uploads/cdb3d5f36e662ed05ef2f9358f4552384901b835a72ff1eeee81209c2d9213eb.webp",
+          "alt": "",
+          "fit": "cover"
+        }
+      ]
     },
     {
       "id": "7a8aa72e-1f62-4bd8-a6cd-7b4a6c4d9f83",
