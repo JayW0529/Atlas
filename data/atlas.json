@@ -227,6 +227,18 @@
           "src": "./assets/uploads/a755ca069e45c0d4570f15d2d84cf6bbf8ae8c05c2f061830a06533329f0e5cb.webp",
           "alt": "",
           "fit": "cover"
+        },
+        {
+          "id": "2fefd1af-8ccf-4119-8373-db92036d6500",
+          "type": "social",
+          "box": {
+            "x": 29.10490307867731,
+            "y": 36.16647662485747,
+            "w": 60,
+            "h": 36
+          },
+          "platform": "instagram",
+          "instagramEmbed": true
         }
       ],
       "orbit": {
