@@ -430,43 +430,39 @@ body.settings-preview .detail { visibility: hidden; }
 .social-card[data-platform=discord] { --social-accent: #aab0ff; }
 .social-import, .social-connect, .discord-effect-options { margin-bottom: 12px; }
 .instagram-preview {
-  --social-fill: radial-gradient(ellipse at 10% 0%, #68365b, transparent 62%), #21172e;
+  --social-fill: rgb(28 18 45 / .15);
   --social-accent: #f5b7e6;
+  --instagram-inset: clamp(7px, 4cqw, 16px);
   position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden;
-  border: 1px solid #e5a6f57a; border-radius: 12px;
+  border: 1px solid #e5a6f54a; border-radius: 12px;
   color: #f7e8ff; font-size: clamp(.72rem, 4cqw, .94rem);
 }
 .instagram-content {
   height: 100%; overflow: auto; overscroll-behavior: contain; touch-action: pan-y;
   scrollbar-width: thin; scrollbar-color: #bd8cda80 transparent;
 }
-.instagram-summary {
-  display: grid; gap: clamp(4px, 2cqw, 10px);
-  padding: clamp(7px, 4cqw, 16px);
+.instagram-summary { display: grid; gap: clamp(4px, 2cqw, 10px); padding: var(--instagram-inset); }
+.instagram-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.instagram-heading .social-identity { flex: 1 1 130px; min-width: 0; }
+.instagram-label {
+  display: inline-block; padding: 4px 0; border: 0; background: none;
+  color: var(--social-accent); font-size: clamp(.66rem, 3.5cqw, .86rem); font-weight: 650;
 }
+button.instagram-label:hover { text-decoration: underline; }
 .instagram-metrics { display: flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; }
 .instagram-metrics span { white-space: nowrap; color: #eddaef; }
 .instagram-metrics strong { color: #fff; }
-.instagram-preview-status { margin: 0; padding: 0 clamp(7px, 4cqw, 16px) clamp(7px, 4cqw, 16px); color: #e4cee6; }
-.instagram-preview iframe { display: block; width: 100%; border: 0; pointer-events: none; }
-.instagram-profile-frame { height: clamp(220px, 118cqw, 530px); }
-.instagram-post-frame { height: clamp(240px, 139cqw, 630px); }
-.instagram-reel-frame { height: clamp(280px, 168cqw, 700px); }
-.instagram-post + .instagram-post { border-top: 1px solid #e5a6f53f; }
-.instagram-open {
-  display: block; justify-self: start; width: auto; padding: 5px 0; color: #f7e8ff;
-  border: 0; background: none; text-decoration: underline; text-align: left;
-  font-size: clamp(.72rem, 3.7cqw, .9rem);
+.instagram-posts {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  gap: clamp(4px, 1.5cqw, 8px); padding: 0 var(--instagram-inset) var(--instagram-inset);
 }
-.instagram-post .instagram-open { margin: 5px clamp(7px, 4cqw, 16px) 10px; }
-@supports (zoom: calc(1px / 1px)) {
-  @container social-block (width < 320px) {
-    .instagram-preview iframe { width: 320px; zoom: calc(100cqw / 320px); }
-    .instagram-profile-frame { height: 380px; }
-    .instagram-post-frame { height: 448px; }
-    .instagram-reel-frame { height: 560px; }
-  }
+.instagram-post-tile {
+  display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden;
+  padding: 0; border: 1px solid #f4ccfd36; border-radius: 8px; background: none; color: #f7e8ff;
 }
+.instagram-post-tile img { width: 100%; height: 100%; object-fit: cover; }
+button.instagram-post-tile:hover { border-color: var(--social-accent); }
+.instagram-post-link { font-size: .85em; text-decoration: underline; }
 
 .social-card.discord-personal {
   --social-fill: radial-gradient(ellipse at 12% 4%, #45336c, transparent 54%), #19142e;

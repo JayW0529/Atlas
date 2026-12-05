@@ -2,12 +2,12 @@ import { ROOT, bound, defaultBox, el, getThemes, moonSizeRange, satelliteSizeRan
 import { appearanceInspector, applyAppearance, clearCropGuide, keepTextBoxInPage, orbitLabelInspector, refreshBlock } from "./appearance.js";
 import { viewPoint, viewRect } from "./view-geometry.js";
 
-import { clearSyncedDiscordProfile, imageSource, readSyncedDiscordProfile, uploadMedia } from "./api.js?v=20261205.9";
+import { clearSyncedDiscordProfile, imageSource, readSyncedDiscordProfile, uploadMedia } from "./api.js?v=20261205.10";
 import { authorizeDiscord } from "./discord-connect.js";
-import { mediaCard, mediaName, updateMediaCard } from "./media-player.js?v=20261205.9";
+import { mediaCard, mediaName, updateMediaCard } from "./media-player.js?v=20261205.10";
 import { openInlineText } from "./inline-text.js";
 import { replaceBlockText } from "./text-runs.js";
-import { instagramPostLimit, instagramPostUrl, instagramProfileUrl, socialCard, socialProfileName } from "./social-profile.js?v=20261205.9";
+import { instagramPostLimit, instagramPostUrl, instagramProfileUrl, socialCard, socialProfileName } from "./social-profile.js?v=20261205.10";
 import { animatedImageBytes, discordCardMode, discordInviteCode, mediaTitleLength, socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif";
@@ -385,7 +385,7 @@ export function attachEditor(page, preview, panel, {
     });
     postLinks.value = (block.instagramPosts ?? []).join("\n");
     const postsHelp = el("p", { id: "instagram-posts-help", className: "editor-help",
-      text: "Optional. Add up to six links. Leave empty to use Instagram’s profile preview." });
+      text: "Optional. Add up to six links. Leave empty to show recent public posts." });
     const postsStatus = el("p", { id: "instagram-posts-status", className: "form-status", role: "status" });
     const postControls = el("div", {}, [
       el("label", { className: "field" }, [el("span", { text: "Featured Instagram posts" }), postLinks]),

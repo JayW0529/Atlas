@@ -52,17 +52,19 @@ export function readSyncedDiscordProfile(id) {
   return promise;
 }
 
-export async function readInstagramPreview(username) {
+export async function readInstagramPreview(username, showPosts, featured = []) {
   try {
+    const query = new URLSearchParams({ profile: username.toLowerCase(), mode: showPosts ? "feed" : "header" });
+    for (const url of featured) query.append("post", new URL(url).pathname.replace(/^\/|\/$/g, ""));
     const host = await editorService();
-    const response = await fetch(host + "/atlas-api/instagram-preview?profile=" + encodeURIComponent(username.toLowerCase()), {
+    const response = await fetch(host + "/atlas-api/instagram-preview?" + query, {
       credentials: "omit", redirect: "error",
     });
-    if (response.ok) return (await response.json()).status;
+    if (response.ok) return await response.json();
   } catch {
-    // A missing preview service should never hide the native profile.
+    // The card can still show its saved details and profile link.
   }
-  return "unknown";
+  return { status: "unknown" };
 }
 
 export function clearSyncedDiscordProfile(id) {
