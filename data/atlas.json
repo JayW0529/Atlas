@@ -131,6 +131,9 @@
       "blocks": [],
       "orbit": {
         "distance": 0.83
+      },
+      "orbitLabel": {
+        "icon": "planet"
       }
     },
     {
