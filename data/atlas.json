@@ -104,6 +104,12 @@
             }
           ]
         }
+      ],
+      "orbitTracks": [
+        {
+          "distance": 0.83,
+          "speed": 1.5
+        }
       ]
     },
     {
