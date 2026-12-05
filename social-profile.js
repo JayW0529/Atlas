@@ -1,5 +1,5 @@
 import { el } from "./model.js";
-import { imageSource } from "./api.js?v=20261205.2";
+import { imageSource, readInstagramPreview } from "./api.js?v=20261205.9";
 import { addGalaxyStars } from "./galaxy-stars.js?v=20261205.4";
 import { discordCardMode, socialPlatforms } from "./netlify/state-validation.js";
 
@@ -86,6 +86,22 @@ function instagramFrame(url, title, className) {
   });
 }
 
+function instagramProfileFeed(profile, username) {
+  const notice = el("p", { className: "instagram-preview-status", role: "status", text: "Checking Instagram preview…" });
+  const feed = el("div", {}, [notice]);
+  readInstagramPreview(username).then(status => {
+    if (!feed.isConnected) return;
+    if (status === "available") {
+      feed.replaceChildren(instagramFrame(profile, "Instagram profile preview", "instagram-profile-frame"));
+    } else {
+      notice.textContent = status === "unavailable"
+        ? "Instagram hasn’t made this profile preview available."
+        : "Instagram preview is temporarily unavailable.";
+    }
+  });
+  return feed;
+}
+
 function instagramPreview(block, profile, openWebsite) {
   const username = new URL(profile).pathname.split("/")[1];
   const name = block.name?.trim() || username;
@@ -111,7 +127,7 @@ function instagramPreview(block, profile, openWebsite) {
       socialWebsiteTrigger({ className: "instagram-open", text: "Open post on Instagram", "aria-label": "Open post " + (index + 1) + " on Instagram" },
         url, openWebsite),
     ]))
-    : [instagramFrame(profile, "Instagram profile preview", "instagram-profile-frame")];
+    : [instagramProfileFeed(profile, username)];
 
   return el("div", { className: "instagram-preview", "data-platform": "instagram" }, [
     el("div", { className: "instagram-content", role: "region", "aria-label": name + " on Instagram", tabindex: "0" },

@@ -52,6 +52,19 @@ export function readSyncedDiscordProfile(id) {
   return promise;
 }
 
+export async function readInstagramPreview(username) {
+  try {
+    const host = await editorService();
+    const response = await fetch(host + "/atlas-api/instagram-preview?profile=" + encodeURIComponent(username.toLowerCase()), {
+      credentials: "omit", redirect: "error",
+    });
+    if (response.ok) return (await response.json()).status;
+  } catch {
+    // A missing preview service should never hide the native profile.
+  }
+  return "unknown";
+}
+
 export function clearSyncedDiscordProfile(id) {
   profiles.delete(id);
 }

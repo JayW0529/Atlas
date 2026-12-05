@@ -447,6 +447,7 @@ body.settings-preview .detail { visibility: hidden; }
 .instagram-metrics { display: flex; flex-wrap: wrap; gap: 4px 14px; font-variant-numeric: tabular-nums; }
 .instagram-metrics span { white-space: nowrap; color: #eddaef; }
 .instagram-metrics strong { color: #fff; }
+.instagram-preview-status { margin: 0; padding: 0 clamp(7px, 4cqw, 16px) clamp(7px, 4cqw, 16px); color: #e4cee6; }
 .instagram-preview iframe { display: block; width: 100%; border: 0; pointer-events: none; }
 .instagram-profile-frame { height: clamp(220px, 118cqw, 530px); }
 .instagram-post-frame { height: clamp(240px, 139cqw, 630px); }
