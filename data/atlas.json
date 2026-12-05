@@ -42,8 +42,26 @@
           "fit": "cover",
           "appearance": {
             "opacity": 0.86,
-            "shape": "hexagon",
-            "feather": 0
+            "shape": "custom",
+            "feather": 0,
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                100,
+                0
+              ],
+              [
+                100,
+                100
+              ],
+              [
+                0,
+                100
+              ]
+            ]
           },
           "crop": {
             "x": 0,
