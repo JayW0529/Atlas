@@ -168,9 +168,9 @@
           "id": "18cc62a0-20e8-4227-bc6c-b373d7c3add0",
           "type": "social",
           "box": {
-            "x": 36.98973774230331,
-            "y": 68.22462941847206,
-            "w": 39.0193842645382,
+            "x": 37.90193842645383,
+            "y": 70.04903078677309,
+            "w": 36.510832383124296,
             "h": 21.404789053591788
           },
           "platform": "wechat",
@@ -220,8 +220,8 @@
           "id": "7931b74f-e4eb-47b3-9b5d-814a6a65eabe",
           "type": "image",
           "box": {
-            "x": 24.464082098061574,
-            "y": 68.51311288483467,
+            "x": 25.604332953249717,
+            "y": 71.1356898517674,
             "w": 11.598631698973772,
             "h": 10.467502850627138
           },
@@ -233,10 +233,10 @@
           "id": "b940bf2f-8b86-4b56-ab69-c918bed603f8",
           "type": "social",
           "box": {
-            "x": 32.98175598631699,
-            "y": 38.33295324971495,
-            "w": 50.87799315849487,
-            "h": 29.044469783352337
+            "x": 16.334093500570127,
+            "y": 49.84948688711516,
+            "w": 50.193842645381984,
+            "h": 19.352337514253136
           },
           "platform": "discord",
           "instagramEmbed": true,
@@ -245,7 +245,22 @@
           "handle": "jayw_97_",
           "linkUrl": "https://discord.com/users/428999320683937802",
           "avatar": "./assets/uploads/b12526852d2d8059bdd304579ffcd0a394deccec909e82d975c4e5790fcdc167.webp",
-          "backgroundOpacity": 1
+          "backgroundOpacity": 0.68,
+          "profileAnimation": true,
+          "signature": "Working on creating values."
+        },
+        {
+          "id": "dc4ebcc4-c96a-49bc-a1e6-a3dd86c1cdd0",
+          "type": "image",
+          "box": {
+            "x": 67.92588369441278,
+            "y": 53.59407069555302,
+            "w": 15.361459521094641,
+            "h": 10.695553021664765
+          },
+          "src": "./assets/uploads/08130bc15dd1eca077d30d4fbf58a5d1b1ca87b29fd52800dd90d5b7ebc20f09.webp",
+          "alt": "",
+          "fit": "cover"
         }
       ],
       "orbit": {
