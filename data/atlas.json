@@ -28,6 +28,13 @@
       "name": "New satellite",
       "theme": 0,
       "blocks": []
+    },
+    {
+      "id": "a451a831-5d71-44bf-9936-ffba554ca7ce",
+      "parent": "7a8aa72e-1f62-4bd8-a6cd-7b4a6c4d9f83",
+      "name": "New satellite",
+      "theme": 0,
+      "blocks": []
     }
   ]
 }
