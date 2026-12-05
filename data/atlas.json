@@ -3,7 +3,7 @@
   "settings": {
     "color": "#cbb1ff",
     "intensity": 1,
-    "starSize": 0.91,
+    "starSize": 0.8,
     "satelliteSize": 0.57,
     "homeMoonSize": 0.57,
     "moonSize": 0.57,
@@ -109,10 +109,6 @@
         {
           "distance": 0.83,
           "speed": 1.5
-        },
-        {
-          "distance": 0.5061593029637761,
-          "speed": 1
         }
       ]
     },
@@ -318,8 +314,8 @@
         }
       ],
       "orbit": {
-        "distance": 0.5061593029637761,
-        "angle": 1.355246421281075
+        "distance": 0.4286498353457738,
+        "angle": 1.3487010935508934
       },
       "orbitLabel": {
         "icon": "contact"
@@ -350,6 +346,27 @@
         "angle": 6.148193567200516
       },
       "homeSize": 0.29
+    },
+    {
+      "id": "c5c55157-eb2d-40ba-8442-4845d7e1ad19",
+      "parent": "atlas",
+      "name": "Instagram",
+      "theme": 2,
+      "blocks": [
+        {
+          "id": "b7650b50-b0a1-4a29-ae55-0dfa87af7519",
+          "type": "social",
+          "box": {
+            "x": 19.201824401368302,
+            "y": 23.298745724059295,
+            "w": 66.49942987457241,
+            "h": 52.76168757126568
+          },
+          "platform": "instagram",
+          "instagramEmbed": true,
+          "linkUrl": "https://www.instagram.com/jayw_529/"
+        }
+      ]
     }
   ]
 }
