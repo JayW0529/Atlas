@@ -42,7 +42,7 @@
           "fit": "cover",
           "appearance": {
             "opacity": 0.86,
-            "shape": "hexagon",
+            "shape": "ellipse",
             "feather": 0,
             "points": [
               [
