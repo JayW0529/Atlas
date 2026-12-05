@@ -305,7 +305,7 @@ function textControls(block, update, { id = "block", maxSize = 3, defaultBold = 
   color.addEventListener("input", () => editStyle("color", color.value));
   const panel = el("details", open ? { className: "style-panel", open: "" } : { className: "style-panel" }, [
     el("summary", { text: isTextBlock ? "Default text style" : "Text style" }), font, size, toggles,
-    ...(!isTextBlock ? [align] : []),
+    align,
     el("label", { className: "field form-row color-row" }, [el("span", { text: "Text color" }), color]),
   ]);
   if (!isTextBlock) return panel;
@@ -313,7 +313,7 @@ function textControls(block, update, { id = "block", maxSize = 3, defaultBold = 
     block.lineSpacing = Number(value);
     update();
   });
-  return el("div", {}, [align, spacing, panel]);
+  return el("div", {}, [spacing, panel]);
 }
 
 export function orbitLabelInspector(page, onChange) {
