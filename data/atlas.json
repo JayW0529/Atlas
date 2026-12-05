@@ -115,13 +115,59 @@
     {
       "id": "a9223990-471c-47f5-a777-3eb0e6e4dc2f",
       "parent": "atlas",
-      "name": "New satellite",
+      "name": "Website",
       "theme": 0,
-      "blocks": [],
+      "blocks": [
+        {
+          "id": "f136570e-3036-43f3-911b-b07f93777ff8",
+          "type": "text",
+          "box": {
+            "x": 1.088939566704676,
+            "y": 15.491448118586089,
+            "w": 98.28506271379703,
+            "h": 71.41733181299885
+          },
+          "content": "Website Design \nis where I get to experiment with visual ideas and turn them into something useful. I enjoy learning every step, from sketching a layout to getting a site online, with AI helping me plan and build along the way. I bring what I learn into my work, personal projects, and hobbies, whether I’m making a task easier for my colleagues or building something my friends can use.",
+          "size": 1,
+          "textRuns": [
+            {
+              "start": 0,
+              "end": 14,
+              "style": {
+                "color": "#567d95",
+                "bold": true,
+                "size": 3,
+                "italic": true
+              }
+            },
+            {
+              "start": 14,
+              "end": 15,
+              "style": {
+                "size": 2.3
+              }
+            },
+            {
+              "start": 16,
+              "end": 387,
+              "style": {
+                "size": 2.3
+              }
+            }
+          ],
+          "textStyle": {
+            "align": "center"
+          }
+        }
+      ],
       "orbit": {
         "distance": 0.83
       },
-      "size": 0.55
+      "size": 0.54,
+      "orbitLabel": {
+        "icon": "notes",
+        "caption": "DESIGNING"
+      }
     },
     {
       "id": "88bb9fae-442e-4244-8c2b-235ac644278a",
