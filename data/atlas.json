@@ -42,7 +42,8 @@
           "fit": "cover",
           "appearance": {
             "opacity": 0.86,
-            "shape": "diamond"
+            "shape": "diamond",
+            "feather": 7
           }
         }
       ]
