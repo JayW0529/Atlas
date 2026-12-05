@@ -1,6 +1,8 @@
 const imageLength = 620000;
-const imageDataPattern = /^data:(image\/(?:webp|png|jpeg));base64,([A-Za-z0-9+/]+=*)$/;
-const storedImagePath = /^\.\/assets\/uploads\/[a-f0-9]{64}\.(?:webp|png|jpg)$/;
+export const animatedImageBytes = 2_000_000;
+export const uploadedImageLength = Math.ceil(animatedImageBytes / 3) * 4 + 32;
+const imageDataPattern = /^data:(image\/(?:webp|png|jpeg|gif));base64,([A-Za-z0-9+/]+=*)$/;
+const storedImagePath = /^\.\/assets\/uploads\/[a-f0-9]{64}\.(?:webp|png|jpg|gif)$/;
 
 const limit = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const shortText = (value, max) => typeof value === "string" && value.length <= max;
@@ -61,15 +63,67 @@ function validImageLink(value) {
   }
 }
 
+export const socialPlatforms = Object.freeze({
+  facebook: "Facebook",
+  instagram: "Instagram",
+  wechat: "WeChat",
+  discord: "Discord",
+});
+
+export const socialFieldLimits = Object.freeze({
+  name: 70, handle: 65, bio: 260, signature: 120, followers: 22, online: 22,
+});
+
+
+const discordInvitePattern = /^[a-z0-9_-]{1,64}$/i;
+
+export function discordInviteCode(value) {
+  if (typeof value !== "string" || value.length > 2048) return null;
+  const input = value.trim();
+  if (discordInvitePattern.test(input)) return input;
+  try {
+    const url = new URL(input.includes("://") ? input : "https://" + input);
+    if (url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    const host = url.hostname.replace(/^www\./, "");
+    const segments = url.pathname.split("/");
+    if (segments.at(-1) === "") segments.pop();
+    const code = host === "discord.gg" && segments.length === 2 ? segments[1] :
+      (host === "discord.com" || host === "discordapp.com") && segments.length === 3 &&
+        segments[1] === "invite" ? segments[2] : "";
+    return discordInvitePattern.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+export function discordCardMode(block) {
+  return block.discordMode ?? (discordInviteCode(block.linkUrl) ? "server" : "personal");
+}
+
+function validImageSource(src) {
+  return imageAssets.has(src) || (shortText(src, imageLength) &&
+    (imageDataPattern.test(src) || storedImagePath.test(src)));
+}
+
+function validSocialProfile(block) {
+  return Object.hasOwn(socialPlatforms, block.platform) &&
+    Object.entries(socialFieldLimits).every(([key, max]) => block[key] === undefined || shortText(block[key], max)) &&
+    validImageLink(block.linkUrl) &&
+    (block.discordMode === undefined || ["personal", "server"].includes(block.discordMode)) &&
+    (block.profileAnimation === undefined || typeof block.profileAnimation === "boolean") &&
+    (block.avatar === undefined || validImageSource(block.avatar)) &&
+    (block.banner === undefined || validImageSource(block.banner)) &&
+    (block.qrCode === undefined || validImageSource(block.qrCode));
+}
+
 function validBlock(block) {
   if (!block || !isId(block.id) || !validAppearance(block.appearance)) return false;
   const box = block.box;
   if (!box || !limit(box.w, .25, 100) || !limit(box.h, .25, 100) || !limit(box.x, -100, 100) || !limit(box.y, -100, 100)) return false;
   if (block.type === "text") return shortText(block.content, 3600) && limit(block.size, .7, 3) && validTextStyle(block.textStyle);
+  if (block.type === "social") return validSocialProfile(block);
   if (block.type !== "image" || !shortText(block.alt, 220) || !["cover", "contain"].includes(block.fit) ||
       !validImageCrop(block.crop) || !validImageLink(block.linkUrl)) return false;
-  return imageAssets.has(block.src) ||
-    (shortText(block.src, imageLength) && (imageDataPattern.test(block.src) || storedImagePath.test(block.src)));
+  return validImageSource(block.src);
 }
 
 function validOrbitTracks(page) {

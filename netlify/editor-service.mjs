@@ -1,11 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { validState } from "./state-validation.js";
+import { animatedImageBytes, discordInviteCode, socialFieldLimits, uploadedImageLength, validState } from "./state-validation.js";
 
 const stateFile = "data/atlas.json";
 const shaPattern = /^[a-f0-9]{40}$/i;
-const imagePattern = /^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+=*)$/;
+const imagePattern = /^data:image\/(webp|png|jpeg|gif);base64,([A-Za-z0-9+/]+=*)$/;
 const maxStateBytes = 4_000_000;
-const maxImageLength = 620_000;
 const sessionDuration = 8 * 60 * 60;
 
 class EditorError extends Error {
@@ -159,9 +158,10 @@ async function saveState(config, input) {
 }
 
 async function saveImage(config, source) {
-  const image = typeof source === "string" && source.length <= maxImageLength && imagePattern.exec(source);
-  if (!image) throw new EditorError("Choose a JPG, PNG, or WebP image.", 400);
+  const image = typeof source === "string" && source.length <= uploadedImageLength && imagePattern.exec(source);
+  if (!image) throw new EditorError("Choose a JPG, PNG, WebP, or GIF image under 2 MB.", 400);
   const bytes = Buffer.from(image[2], "base64");
+  if (bytes.length > animatedImageBytes) throw new EditorError("Choose an image under 2 MB.", 413);
   const hash = createHash("sha256").update(bytes).digest("hex");
   const extension = image[1] === "jpeg" ? "jpg" : image[1];
   const file = "assets/uploads/" + hash + "." + extension;
@@ -182,6 +182,52 @@ async function saveImage(config, source) {
   return { src: "./" + file };
 }
 
+async function discordAvatar(guild) {
+  if (!/^\d{15,22}$/.test(guild.id ?? "") || !/^(?:a_)?[a-f0-9]{32}$/i.test(guild.icon ?? "")) return undefined;
+  const url = "https://cdn.discordapp.com/icons/" + guild.id + "/" + guild.icon + ".png?size=128";
+  try {
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(4500) });
+    if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== "image/png") return undefined;
+    const size = Number(response.headers.get("content-length"));
+    if (size > 180000) return undefined;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return bytes.length > 0 && bytes.length <= 180000 ? "data:image/png;base64," + bytes.toString("base64") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function discordProfile(input) {
+  const code = discordInviteCode(input?.invite);
+  if (!code) throw new EditorError("Enter a Discord server invite link or code.", 400);
+  const api = "https://discord.com/api/v10/invites/" + encodeURIComponent(code) + "?with_counts=true";
+  let data;
+  try {
+    const response = await fetch(api, {
+      headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(6000),
+    });
+    if (response.status === 404) throw new EditorError("This Discord invite is invalid or expired. Use a current server invite.", 404);
+    if (response.status === 429) throw new EditorError("Discord is limiting requests. Try again in a moment.", 429);
+    if (!response.ok) throw new EditorError("Discord did not return the server preview.", 502);
+    data = await response.json();
+  } catch (error) {
+    if (error instanceof EditorError) throw error;
+    throw new EditorError("Discord could not be reached. Try again in a moment.", 502);
+  }
+  const guild = data?.guild;
+  if (!guild || typeof guild.name !== "string" || !guild.name.trim()) {
+    throw new EditorError("This invite does not expose a server profile. Try a server invite.", 422);
+  }
+  const count = value => Number.isSafeInteger(value) && value >= 0 ? String(value) : undefined;
+  return {
+    name: guild.name.trim().slice(0, socialFieldLimits.name),
+    bio: typeof guild.description === "string" ? guild.description.trim().slice(0, socialFieldLimits.bio) : undefined,
+    followers: count(data.approximate_member_count),
+    online: count(data.approximate_presence_count),
+    avatarData: await discordAvatar(guild),
+    linkUrl: "https://discord.gg/" + code,
+  };
+}
 export async function handleEditor(request, resource) {
   if (new URL(request.url).pathname !== "/atlas-api/" + resource) {
     return json({ error: "This editor route is unavailable." }, 404);
@@ -212,11 +258,15 @@ export async function handleEditor(request, resource) {
     if (!signedIn(request, config)) {
       return json({ error: "Your editor session expired. Open Settings and enter your password." }, 401, cors);
     }
+    if (resource === "discord" && request.method === "POST") {
+      const input = await readJson(request, 4096);
+      return json(await discordProfile(input), 200, cors);
+    }
     if (resource === "state" && request.method === "PUT") {
       return json(await saveState(config, await readJson(request, maxStateBytes + 512)), 200, cors);
     }
     if (resource === "images" && request.method === "POST") {
-      const input = await readJson(request, maxImageLength + 64);
+      const input = await readJson(request, uploadedImageLength + 64);
       return json(await saveImage(config, input?.src), 200, cors);
     }
     return json({ error: "This editor route is unavailable." }, 404, cors);
