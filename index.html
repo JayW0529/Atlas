@@ -9,12 +9,21 @@
   <meta name="description" content="Explore an interactive personal portfolio through a living system of stars and satellites.">
   <title>Atlas - JayW</title>
   <link rel="icon" href="./assets/orbit.svg" type="image/svg+xml">
-  <link rel="preload" href="./assets/galaxy-hd.webp" as="image" type="image/webp">
-  <link rel="stylesheet" href="./styles.css?v=20261205.4">
-  <script type="module" src="./app.js?v=20261205.4"></script>
+  <link rel="stylesheet" href="./styles.css?v=20261205.7">
+  <script type="module" src="./app.js?v=20261205.7"></script>
 </head>
 <body>
   <div class="galaxy" aria-hidden="true">
+    <div class="galaxy-photo">
+      <picture>
+        <source media="(min-width: 1100px) and (pointer: fine)" srcset="./assets/galaxy-original-8k.webp">
+        <img src="./assets/galaxy-original.webp" alt="" width="3072" height="2048" fetchpriority="high" decoding="async">
+      </picture>
+      <div class="galaxy-breath-map">
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <canvas class="galaxy-photo-stars"></canvas>
+    </div>
     <span class="galaxy-mist"></span>
     <div class="galaxy-radiance">
       <span class="nebula-glow glow-violet"></span>

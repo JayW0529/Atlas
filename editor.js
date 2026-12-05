@@ -7,7 +7,7 @@ import { authorizeDiscord } from "./discord-connect.js";
 import { mediaCard, mediaName, updateMediaCard } from "./media-player.js?v=20261205.2";
 import { openInlineText } from "./inline-text.js";
 import { replaceBlockText } from "./text-runs.js";
-import { instagramProfileUrl, socialCard, socialProfileName } from "./social-profile.js?v=20261205.4";
+import { instagramPostLimit, instagramPostUrl, instagramProfileUrl, socialCard, socialProfileName } from "./social-profile.js?v=20261205.7";
 import { animatedImageBytes, discordCardMode, discordInviteCode, mediaTitleLength, socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif";
@@ -376,9 +376,37 @@ export function attachEditor(page, preview, panel, {
     const instagramEmbed = el("input", { type: "checkbox" });
     instagramEmbed.checked = block.instagramEmbed === true;
     const instagramOption = el("label", { className: "field outline-toggle" }, [
-      instagramEmbed, el("span", { text: "Show Instagram profile preview" }),
+      instagramEmbed, el("span", { text: "Show public Instagram content" }),
     ]);
-    instagramEmbed.addEventListener("change", () => update({ instagramEmbed: instagramEmbed.checked }));
+    const postLinks = el("textarea", {
+      rows: 3, maxlength: 2048, autocapitalize: "off", spellcheck: "false",
+      placeholder: "One public post or Reel link per line",
+      "aria-describedby": "instagram-posts-help instagram-posts-status",
+    });
+    postLinks.value = (block.instagramPosts ?? []).join("\n");
+    const postsHelp = el("p", { id: "instagram-posts-help", className: "editor-help",
+      text: "Optional. Add up to six links. Leave empty to use Instagram’s profile preview." });
+    const postsStatus = el("p", { id: "instagram-posts-status", className: "form-status", role: "status" });
+    const postControls = el("div", {}, [
+      el("label", { className: "field" }, [el("span", { text: "Featured Instagram posts" }), postLinks]),
+      postsHelp, postsStatus,
+    ]);
+    const instagramControls = el("div", {}, [instagramOption, postControls]);
+    instagramEmbed.addEventListener("change", () => {
+      update({ instagramEmbed: instagramEmbed.checked });
+      postControls.hidden = !instagramEmbed.checked;
+    });
+    postLinks.addEventListener("input", () => {
+      const lines = postLinks.value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const parsed = lines.map(line => instagramPostUrl(websiteAddress(line)));
+      const unique = [...new Set(parsed.filter(Boolean))];
+      const posts = unique.slice(0, instagramPostLimit);
+      postsStatus.textContent = parsed.includes(null) ? "Use links to Instagram posts or Reels. Valid links are kept." :
+        unique.length > instagramPostLimit ? "Only the first six links will be shown." : "";
+      if (posts.join("\n") !== (block.instagramPosts ?? []).join("\n")) {
+        update({ instagramPosts: posts });
+      }
+    });
 
     const url = el("input", {
       type: "text", inputmode: "url", maxlength: 2048, autocapitalize: "off",
@@ -417,10 +445,10 @@ export function attachEditor(page, preview, panel, {
     const inputFields = new Map();
     for (const [key, label] of [
       ["name", "Display name"], ["handle", "Username or ID"], ["bio", "Bio"],
-      ["signature", "Personal signature"], ["followers", "Followers"], ["online", "Online members"],
+      ["signature", "Personal signature"], ["followers", "Followers"], ["following", "Following"], ["online", "Online members"],
     ]) {
       const row = inputField(label, block[key] ?? "", value => update({ [key]: value }), {
-        maxlength: socialFieldLimits[key], ...(key === "bio" ? { multiline: true, rows: 3 } : {}),
+        maxlength: socialFieldLimits[key] ?? 22, ...(key === "bio" ? { multiline: true, rows: 3 } : {}),
       });
       inputFields.set(key, row);
     }
@@ -479,7 +507,9 @@ export function attachEditor(page, preview, panel, {
       connectBox.hidden = banner.element.hidden = effectPanel.hidden = !personal;
       syncConnection();
       qr.hidden = block.platform !== "wechat";
-      instagramOption.hidden = block.platform !== "instagram";
+      instagramControls.hidden = block.platform !== "instagram";
+      postControls.hidden = !instagramEmbed.checked;
+      inputFields.get("following").hidden = block.platform !== "instagram";
       effect.checked = block.profileAnimation !== false;
       previewEffect.disabled = !effect.checked;
       urlTitle.textContent = server ? "Profile URL or server invite" :
@@ -626,7 +656,7 @@ export function attachEditor(page, preview, panel, {
     return el("div", { className: "social-controls" }, [
       el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]), modeRow, opacity,
       el("label", { className: "field" }, [urlTitle, url]), error,
-      instagramOption, connectBox, importBox, avatar.element, banner.element, effectPanel, ...inputFields.values(), qr,
+      instagramControls, connectBox, importBox, avatar.element, banner.element, effectPanel, ...inputFields.values(), qr,
     ]);
   }
 

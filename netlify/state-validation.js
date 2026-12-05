@@ -75,7 +75,7 @@ export const socialPlatforms = Object.freeze({
 });
 
 export const socialFieldLimits = Object.freeze({
-  name: 70, handle: 65, bio: 260, signature: 120, followers: 22, online: 22,
+  name: 70, handle: 65, bio: 260, signature: 120, followers: 22, following: 22, online: 22,
 });
 
 
@@ -130,6 +130,9 @@ function validSocialProfile(block) {
     Object.entries(socialFieldLimits).every(([key, max]) => block[key] === undefined || shortText(block[key], max)) &&
     validImageLink(block.linkUrl) &&
     (block.instagramEmbed === undefined || typeof block.instagramEmbed === "boolean") &&
+    (block.instagramPosts === undefined || (Array.isArray(block.instagramPosts) && block.instagramPosts.length <= 6 &&
+      new Set(block.instagramPosts).size === block.instagramPosts.length && block.instagramPosts.every(url =>
+        typeof url === "string" && /^https:\/\/www\.instagram\.com\/(?:p|reel)\/[A-Za-z0-9_-]{4,40}\/$/.test(url)))) &&
     (block.backgroundOpacity === undefined || limit(block.backgroundOpacity, 0, 1)) &&
     (block.discordMode === undefined || ["personal", "server"].includes(block.discordMode)) &&
     (block.profileAnimation === undefined || typeof block.profileAnimation === "boolean") &&

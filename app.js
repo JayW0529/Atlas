@@ -1,6 +1,6 @@
 import { playWarpIntro } from "./warp-intro.js";
 import { ROOT, bound, childrenOf, controls, defaultOrbitRadius, defaults, el, getThemes, icon, initialState, newPage, orbitSpeedRange } from "./model.js";
-import { attachEditor, makeSlide } from "./editor.js?v=20261205.4";
+import { attachEditor, makeSlide } from "./editor.js?v=20261205.7";
 import { makeOrbitLabel, orbitCaption, refreshBlock } from "./appearance.js";
 import { createEffects, setCursorColor } from "./effects.js";
 import { drawOrbitTracks } from "./orbit-tracks.js";
@@ -10,6 +10,7 @@ import { orbitAxes, viewPoint, viewRect, viewSize } from "./view-geometry.js";
 import { placeMoon } from "./moon-layout.js";
 import { requestAtlas } from "./api.js?v=20261205.2";
 import { addGalaxyStars } from "./galaxy-stars.js?v=20261205.4";
+import { createPhotoStarlight } from "./galaxy-photo-stars.js?v=20261205.6";
 
 const byId = id => document.getElementById(id);
 const satelliteViewCaption = "Satellite View";
@@ -53,6 +54,7 @@ const isMoving = () => !motionPreference.matches;
 const effects = createEffects(byId("deep-sky"), byId("sky"), byId("pointer-sky"), currentSettings, isMoving);
 const skyLayers = [document.querySelector(".galaxy"), byId("deep-sky"), byId("sky")];
 addGalaxyStars(skyLayers[0]);
+const paintPhotoStars = createPhotoStarlight(document.querySelector(".galaxy-photo-stars"));
 const cameraDuration = 640;
 const cameraEasing = "cubic-bezier(.24,.66,.30,1)";
 const neutralCamera = "translate(0px, 0px) scale(1)";
@@ -1258,6 +1260,7 @@ function frame(now) {
   const dt = previousFrame ? Math.min(48, now - previousFrame) : 0;
   previousFrame = now;
   if (isMoving()) {
+    paintPhotoStars(now);
     sceneTime += dt;
     const interaction = orbitDrag || changingView || ui["orbit-map"].querySelector(".body:hover") || detailId || ui["settings-dialog"].open;
     if (activeSlider || !interaction) {
