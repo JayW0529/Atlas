@@ -1,6 +1,6 @@
 import { el } from "./model.js";
 import { imageSource } from "./api.js";
-import { socialPlatforms } from "./netlify/state-validation.js";
+import { discordCardMode, socialPlatforms } from "./netlify/state-validation.js";
 
 export function socialProfileName(block) {
   return block.name?.trim() || block.handle?.trim() || socialPlatforms[block.platform];
@@ -31,12 +31,44 @@ function showWeChatCode(block) {
   close.focus();
 }
 
+export function instagramProfileUrl(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== "https:" || url.username || url.password || url.port ||
+        !["www.instagram.com", "instagram.com"].includes(host)) return null;
+    const username = /^\/([a-z0-9_.]{1,30})\/?$/i.exec(url.pathname)?.[1];
+    if (!username || ["accounts", "direct", "explore", "p", "reel", "reels", "stories", "tv"].includes(username.toLowerCase())) return null;
+    return "https://www.instagram.com/" + username + "/";
+  } catch {
+    return null;
+  }
+}
+
+function instagramPreview(profile) {
+  return el("div", { className: "instagram-preview" }, [
+    el("iframe", {
+      src: profile + "embed/", title: "Instagram profile preview", loading: "lazy",
+      referrerpolicy: "no-referrer", sandbox: "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox",
+    }),
+    el("a", { href: profile, target: "_blank", rel: "noopener noreferrer", text: "Open Instagram profile" }),
+  ]);
+}
+
 export function socialCard(block, editable) {
+  const instagram = block.platform === "instagram" && block.instagramEmbed && instagramProfileUrl(block.linkUrl);
+  if (instagram && !editable) return instagramPreview(instagram);
   const platform = socialPlatforms[block.platform];
   const name = socialProfileName(block);
   const qrAvailable = !editable && block.platform === "wechat" && Boolean(block.qrCode);
   const destination = !editable && !qrAvailable && block.linkUrl;
-  const attributes = { className: "social-card", "data-platform": block.platform };
+  const discord = block.platform === "discord";
+  const personal = discord && discordCardMode(block) === "personal";
+  const animation = personal && block.profileAnimation !== false && !editable;
+  const classes = ["social-card", ...(personal ? ["discord-personal"] : []),
+    ...(animation ? ["atlas-profile-motion"] : [])];
+  const attributes = { className: classes.join(" "), "data-platform": block.platform };
 
   const avatar = block.avatar
     ? el("img", { className: "social-avatar", src: imageSource(block.avatar), alt: "", decoding: "async", draggable: "false" })
@@ -51,11 +83,16 @@ export function socialCard(block, editable) {
     el("span", { className: "social-heading" }, heading),
     el("span", { className: "social-identity" }, [avatar, el("span", {}, profile)]),
   ];
+  if (personal && block.banner) {
+    parts.unshift(el("span", { className: "discord-profile-banner", "aria-hidden": "true" }, [
+      el("img", { src: imageSource(block.banner), alt: "", decoding: "async", draggable: "false" }),
+    ]));
+  }
   const stats = [];
   const number = new Intl.NumberFormat("en");
   const format = value => /^\d{1,15}$/.test(value) ? number.format(Number(value)) : value;
-  if (block.followers) stats.push(format(block.followers) + (block.platform === "discord" ? " members" : " followers"));
-  if (block.platform === "discord" && block.online) stats.push(format(block.online) + " online");
+  if (!personal && block.followers) stats.push(format(block.followers) + (block.platform === "discord" ? " members" : " followers"));
+  if (discord && !personal && block.online) stats.push(format(block.online) + " online");
   if (stats.length) parts.push(el("span", { className: "social-followers", text: stats.join(" · ") }));
   if (block.bio) parts.push(el("span", { className: "social-bio", text: block.bio }));
   if (block.signature) parts.push(el("span", { className: "social-signature", text: block.signature }));

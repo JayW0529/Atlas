@@ -2,13 +2,17 @@ import { ROOT, bound, defaultBox, el, getThemes, moonSizeRange, satelliteSizeRan
 import { appearanceInspector, applyAppearance, clearCropGuide, keepTextBoxInPage, orbitLabelInspector, refreshBlock } from "./appearance.js";
 import { viewPoint, viewRect } from "./view-geometry.js";
 
-import { imageSource } from "./api.js";
+import { clearSyncedDiscordProfile, imageSource, readSyncedDiscordProfile, uploadMedia } from "./api.js";
+import { authorizeDiscord } from "./discord-connect.js";
+import { mediaCard, mediaName, updateMediaCard } from "./media-player.js";
 import { openInlineText } from "./inline-text.js";
 import { replaceBlockText } from "./text-runs.js";
-import { socialCard, socialProfileName } from "./social-profile.js";
-import { discordInviteCode, socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
+import { instagramProfileUrl, socialCard, socialProfileName } from "./social-profile.js";
+import { animatedImageBytes, discordCardMode, discordInviteCode, mediaTitleLength, socialFieldLimits, socialPlatforms } from "./netlify/state-validation.js";
 
 const imageTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif";
+
+const isMedia = block => block.type === "audio" || block.type === "video";
 
 const layerActions = [
   { id: "front", label: "Bring to front", index: (_index, last) => last },
@@ -31,14 +35,36 @@ function websiteAddress(value) {
   }
 }
 
-export function makeSlide(page, { makeBlock, openImageLink } = {}) {
+export function makeSlide(page, { makeBlock, openImageLink, signal } = {}) {
   const slide = el("div", { className: "slide" });
   for (const block of page.blocks) {
     if (!makeBlock && block.type === "text" && !block.content.trim()) continue;
     const element = el("div", { className: "slide-block", "data-type": block.type });
     useBox(element, block.box);
-    if (block.type === "social") {
-      element.append(socialCard(block, Boolean(makeBlock)));
+    if (block.type === "social" || isMedia(block)) {
+      const card = isMedia(block) ? mediaCard(block) : socialCard(block, Boolean(makeBlock));
+      element.append(card);
+      if (!makeBlock && block.platform === "discord" && block.discordConnection) {
+        let previous;
+        async function refreshProfile() {
+          if (document.hidden) return;
+          const profile = await readSyncedDiscordProfile(block.discordConnection);
+          if (!profile || signal?.aborted || !element.isConnected) return;
+          const signature = JSON.stringify(profile);
+          if (signature === previous) return;
+          previous = signature;
+          element.replaceChildren(socialCard({
+            ...block, name: profile.name, handle: profile.handle, linkUrl: profile.linkUrl,
+            avatar: profile.avatarUrl, banner: profile.bannerUrl ?? undefined,
+          }, false));
+        }
+        refreshProfile();
+        if (signal) {
+          const timer = setInterval(refreshProfile, 15 * 60_000);
+          signal.addEventListener("abort", () => clearInterval(timer), { once: true });
+          document.addEventListener("visibilitychange", refreshProfile, { signal });
+        }
+      }
       makeBlock?.(element, block);
       slide.append(element);
       continue;
@@ -73,9 +99,18 @@ function inputField(name, value, onChange, options = {}) {
   return el("label", { className: "field" }, [el("span", { text: name }), control]);
 }
 
-async function imageData(file, { sharp = false } = {}) {
+async function imageData(file, { sharp = false, preserveMotion = false } = {}) {
   if (!file.type.startsWith("image/") || file.type === "image/svg+xml") throw new Error("Choose a JPG, PNG, or WebP image.");
   if (file.size > 20 * 1024 * 1024) throw new Error("Choose an image smaller than 20 MB.");
+  if (preserveMotion && ["image/gif", "image/webp"].includes(file.type)) {
+    if (file.size > animatedImageBytes) throw new Error("Choose an animated GIF or WebP under 2 MB.");
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener("load", () => resolve(reader.result), { once: true });
+      reader.addEventListener("error", () => reject(new Error("This image could not be read.")), { once: true });
+      reader.readAsDataURL(file);
+    });
+  }
   let image;
   try {
     image = await createImageBitmap(file);
@@ -102,11 +137,12 @@ async function imageData(file, { sharp = false } = {}) {
 }
 
 export function attachEditor(page, preview, panel, {
-  onChange, trackUpload, defaultSize, defaultHomeSize, lineField, onDelete, signal, loadDiscordProfile, storeImage = src => src,
+  onChange, trackUpload, defaultSize, defaultHomeSize, lineField, onDelete, signal, loadDiscordProfile, connectDiscord, storeImage = src => src,
 }) {
   let selectedId;
   let inlineEditor;
   let inlineBlock;
+  let activeDiscordConnection;
   const selected = () => page.blocks.find(block => block.id === selectedId);
   const status = el("p", { className: "form-status", role: "status" });
   const inspector = el("div");
@@ -185,6 +221,7 @@ export function attachEditor(page, preview, panel, {
 
   function blockName(block, index) {
     if (block.type === "social") return socialProfileName(block);
+    if (isMedia(block)) return mediaName(block);
     return block.type === "image" ? (block.alt || "Image " + (index + 1)) :
       "Text " + (index + 1);
   }
@@ -233,12 +270,13 @@ export function attachEditor(page, preview, panel, {
   }
 
   function socialControls(block) {
+    const personalProfile = () => block.platform === "discord" && discordCardMode(block) === "personal";
     function update(values) {
       if (!page.blocks.includes(block)) return;
       const changes = Object.entries(values).filter(([key, value]) => value !== (block[key] ?? ""));
       if (!changes.length) return;
       for (const [key, value] of changes) {
-        if (value) block[key] = value;
+        if (value !== "" && value !== undefined) block[key] = value;
         else delete block[key];
       }
       const element = blockElement(block);
@@ -267,7 +305,8 @@ export function attachEditor(page, preview, panel, {
         if (!file) return;
         add.disabled = remove.disabled = true;
         status.textContent = "";
-        const task = imageData(file, { sharp: key === "qrCode" }).then(storeImage).then(src => {
+        const preserveMotion = personalProfile() && (key === "avatar" || key === "banner");
+        const task = imageData(file, { sharp: key === "qrCode", preserveMotion }).then(storeImage).then(src => {
           update({ [key]: src });
           sync();
         }).catch(error => {
@@ -285,8 +324,37 @@ export function attachEditor(page, preview, panel, {
     const platforms = el("select", { "data-social-platform": "" }, Object.entries(socialPlatforms).map(([key, name]) =>
       el("option", { value: key, text: name })));
     platforms.value = block.platform;
+    const modes = el("select", { "data-discord-mode": "" }, [
+      el("option", { value: "personal", text: "Personal profile" }),
+      el("option", { value: "server", text: "Server invite" }),
+    ]);
+    const modeRow = el("label", { className: "field" }, [el("span", { text: "Discord card" }), modes]);
     const avatar = profileImage("avatar", "avatar");
+    const banner = profileImage("banner", "banner");
+    const effect = el("input", { type: "checkbox" });
+    const previewEffect = el("button", { type: "button", className: "secondary", text: "Preview animation" });
+    const effectPanel = el("div", { className: "discord-effect-options" }, [
+      el("label", { className: "field outline-toggle" }, [effect, el("span", { text: "Atlas animation" })]),
+      previewEffect,
+    ]);
+    effect.addEventListener("change", () => {
+      update({ profileAnimation: effect.checked });
+      previewEffect.disabled = !effect.checked;
+    });
+    previewEffect.addEventListener("click", () => {
+      const card = blockElement(block)?.querySelector(".discord-personal");
+      if (!card) return;
+      card.classList.remove("atlas-profile-motion");
+      void card.offsetWidth;
+      card.classList.add("atlas-profile-motion");
+    });
     const qr = profileImage("qrCode", "WeChat QR code").element;
+    const instagramEmbed = el("input", { type: "checkbox" });
+    instagramEmbed.checked = block.instagramEmbed === true;
+    const instagramOption = el("label", { className: "field outline-toggle" }, [
+      instagramEmbed, el("span", { text: "Show Instagram profile preview" }),
+    ]);
+    instagramEmbed.addEventListener("change", () => update({ instagramEmbed: instagramEmbed.checked }));
 
     const url = el("input", {
       type: "text", inputmode: "url", maxlength: 2048, autocapitalize: "off",
@@ -296,8 +364,15 @@ export function attachEditor(page, preview, panel, {
     const error = el("p", { id: "social-profile-url-error", className: "form-status", role: "status" });
     url.value = block.linkUrl ?? "";
     function checkUrl() {
-      const invite = block.platform === "discord" && discordInviteCode(url.value);
-      const destination = invite ? "https://discord.gg/" + invite : websiteAddress(url.value);
+      const input = url.value.trim();
+      const discord = block.platform === "discord";
+      const invite = discord && !personalProfile() && discordInviteCode(input);
+      const userId = personalProfile() && /^\d{15,22}$/.test(input);
+      let destination = invite ? "https://discord.gg/" + invite :
+        userId ? "https://discord.com/users/" + input : websiteAddress(input);
+      if (block.platform === "instagram" && destination) {
+        destination = instagramProfileUrl(destination) ?? destination;
+      }
       if (destination === null) {
         url.setAttribute("aria-invalid", "true");
         error.textContent = "Enter a valid profile address or leave the field blank.";
@@ -306,7 +381,9 @@ export function attachEditor(page, preview, panel, {
       url.removeAttribute("aria-invalid");
       error.textContent = "";
       url.value = destination;
-      update({ linkUrl: destination });
+      update(destination === (block.linkUrl ?? "") ? { linkUrl: destination } :
+        { linkUrl: destination, discordConnection: undefined });
+      syncConnection();
     }
     url.addEventListener("blur", checkUrl);
     url.addEventListener("keydown", event => {
@@ -328,23 +405,150 @@ export function attachEditor(page, preview, panel, {
     const importStatus = el("p", { className: "form-status", role: "status" });
     const importBox = el("div", { className: "social-import" }, [importButton, importStatus]);
 
+    const connectButton = el("button", { type: "button", className: "secondary", text: "Connect Discord" });
+    const cancelConnect = el("button", { type: "button", className: "secondary", text: "Cancel", hidden: "" });
+    const stopSync = el("button", { type: "button", className: "secondary", text: "Stop daily sync" });
+    const connectStatus = el("p", { className: "form-status", role: "status" });
+    const connectBox = el("div", { className: "social-connect" }, [
+      el("div", { className: "toolbar" }, [connectButton, stopSync, cancelConnect]), connectStatus,
+    ]);
+
+    function syncConnection() {
+      const id = block.discordConnection;
+      stopSync.hidden = !id;
+      connectButton.textContent = id ? "Reconnect Discord" : "Connect Discord";
+    }
+    syncConnection();
+    if (block.discordConnection) {
+      const id = block.discordConnection;
+      connectStatus.textContent = "Discord profile checks run daily.";
+      readSyncedDiscordProfile(id).then(profile => {
+        if (profile?.needsAuthorization && block.discordConnection === id) {
+          connectStatus.textContent = "Discord authorization expired. Reconnect to resume daily updates.";
+        }
+      });
+    }
+    stopSync.addEventListener("click", () => {
+      const id = block.discordConnection;
+      if (!id) return;
+      stopSync.disabled = true;
+      const task = connectDiscord({ action: "disconnect", id }).then(() => {
+        clearSyncedDiscordProfile(id);
+        if (block.discordConnection === id) update({ discordConnection: undefined });
+        syncConnection();
+        connectStatus.textContent = "Daily Discord updates stopped.";
+      }).catch(error => {
+        connectStatus.textContent = error.message;
+      }).finally(() => {
+        stopSync.disabled = false;
+      });
+      trackUpload(task);
+    });
+
     function syncPlatform() {
       const discord = block.platform === "discord";
-      importBox.hidden = !discord;
+      const personal = personalProfile();
+      const server = discord && !personal;
+      modes.value = discordCardMode(block);
+      modeRow.hidden = !discord;
+      importBox.hidden = !server;
+      connectBox.hidden = banner.element.hidden = effectPanel.hidden = !personal;
+      syncConnection();
       qr.hidden = block.platform !== "wechat";
-      urlTitle.textContent = discord ? "Profile URL or server invite" : "Profile URL";
-      url.placeholder = discord ? "discord.gg/invite-code" : "https://";
-      inputFields.get("followers").firstElementChild.textContent = discord ? "Server members" : "Followers";
-      inputFields.get("online").hidden = !discord;
+      instagramOption.hidden = block.platform !== "instagram";
+      effect.checked = block.profileAnimation !== false;
+      previewEffect.disabled = !effect.checked;
+      urlTitle.textContent = server ? "Profile URL or server invite" :
+        personal ? "Discord profile URL or user ID" : "Profile URL";
+      url.placeholder = server ? "discord.gg/invite-code" : personal ? "https://discord.com/users/…" : "https://";
+      const audience = inputFields.get("followers");
+      audience.firstElementChild.textContent = server ? "Server members" : "Followers";
+      audience.hidden = personal;
+      inputFields.get("online").hidden = !server;
     }
     syncPlatform();
     platforms.addEventListener("change", () => {
-      update({ platform: platforms.value });
-      importStatus.textContent = "";
+      const platform = platforms.value;
+      update(platform === "discord" ? { platform, discordMode: discordCardMode(block) } : { platform, discordConnection: undefined });
+      if (!personalProfile()) activeDiscordConnection?.abort();
+      importStatus.textContent = connectStatus.textContent = "";
+      syncPlatform();
+    });
+    modes.addEventListener("change", () => {
+      update(modes.value === "personal" ? { discordMode: "personal" } : { discordMode: "server", discordConnection: undefined });
+      if (!personalProfile()) activeDiscordConnection?.abort();
+      importStatus.textContent = connectStatus.textContent = "";
       syncPlatform();
     });
 
+    connectButton.addEventListener("click", () => {
+      if (!personalProfile()) return;
+      activeDiscordConnection?.abort();
+      const controller = new AbortController();
+      activeDiscordConnection = controller;
+      const connectionSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+      const beforeImport = { ...block };
+      const sameCard = () => !connectionSignal.aborted && page.blocks.includes(block) && personalProfile() &&
+        block.linkUrl === beforeImport.linkUrl && block.discordConnection === beforeImport.discordConnection;
+      connectStatus.textContent = "Authorize your account in the Discord window.";
+      connectButton.disabled = stopSync.disabled = true;
+      url.readOnly = true;
+      cancelConnect.hidden = false;
+
+      const finish = () => {
+        if (activeDiscordConnection === controller) activeDiscordConnection = null;
+        connectButton.disabled = stopSync.disabled = false;
+        url.readOnly = false;
+        cancelConnect.hidden = true;
+      };
+      authorizeDiscord(connectDiscord, connectionSignal).then(profile => {
+        if (!sameCard()) {
+          finish();
+          return;
+        }
+        cancelConnect.hidden = true;
+        connectStatus.textContent = "Importing your Discord profile…";
+        const task = (async () => {
+          const values = { name: profile.name, handle: profile.handle, linkUrl: profile.linkUrl, discordConnection: profile.connection };
+          let imageFailed = false;
+          for (const key of ["avatar", "banner"]) {
+            if (!sameCard()) return;
+            const data = profile[key + "Data"];
+            if (!data || block[key] !== beforeImport[key]) continue;
+            try {
+              values[key] = await storeImage(data);
+            } catch {
+              imageFailed = true;
+            }
+          }
+          if (!sameCard()) return;
+          for (const key of Object.keys(values)) {
+            if (block[key] !== beforeImport[key]) delete values[key];
+          }
+          update(values);
+          if (!connectBox.isConnected && selected() === block) drawInspector();
+          url.value = block.linkUrl ?? "";
+          for (const [key, row] of inputFields) row.querySelector("input, textarea").value = block[key] ?? "";
+          avatar.sync();
+          banner.sync();
+          syncConnection();
+          const message = profile.connection ? "Discord profile imported. Daily updates are on." :
+            "Discord profile imported. Reconnect to enable daily updates." +
+              (imageFailed ? " You can upload any missing images below." : "");
+          connectStatus.textContent = message;
+          if (!connectBox.isConnected) return message;
+        })().finally(finish);
+        trackUpload(task);
+      }).catch(error => {
+        connectStatus.textContent = connectionSignal.aborted ? "Discord connection cancelled." : error.message;
+        finish();
+      });
+
+      cancelConnect.onclick = () => controller.abort();
+    });
+
     importButton.addEventListener("click", () => {
+      if (personalProfile()) return;
       const invite = discordInviteCode(url.value);
       if (!invite) {
         importStatus.textContent = "Use a Discord server invite to import. You can fill a personal profile in the fields below.";
@@ -355,7 +559,7 @@ export function attachEditor(page, preview, panel, {
       importButton.disabled = platforms.disabled = true;
       url.readOnly = true;
       const task = loadDiscordProfile(invite).then(async profile => {
-        const sameCard = () => page.blocks.includes(block) && block.platform === "discord" && block.linkUrl === beforeImport.linkUrl;
+        const sameCard = () => page.blocks.includes(block) && block.platform === "discord" && discordCardMode(block) === "server" && block.linkUrl === beforeImport.linkUrl;
         if (!sameCard()) return;
         const values = { name: profile.name, linkUrl: profile.linkUrl };
         for (const key of ["bio", "followers", "online"]) {
@@ -389,10 +593,39 @@ export function attachEditor(page, preview, panel, {
     });
 
     return el("div", { className: "social-controls" }, [
-      el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]),
+      el("label", { className: "field" }, [el("span", { text: "Platform" }), platforms]), modeRow,
       el("label", { className: "field" }, [urlTitle, url]), error,
-      importBox, avatar.element, ...inputFields.values(), qr,
+      instagramOption, connectBox, importBox, avatar.element, banner.element, effectPanel, ...inputFields.values(), qr,
     ]);
+  }
+
+  function mediaControls(block, element) {
+    const card = element.querySelector(".media-card");
+    const title = inputField("Card name", block.title, value => {
+      block.title = value;
+      element.setAttribute("aria-label", mediaName(block));
+      updateMediaCard(card, block);
+      syncBlockSelect();
+      markDirty();
+    }, { maxlength: mediaTitleLength });
+    const opacity = el("input", {
+      type: "range", min: 0, max: 100, step: 1, value: Math.round((block.backgroundOpacity ?? .88) * 100),
+    });
+    const output = el("output");
+    function syncOpacity() {
+      output.textContent = opacity.value + "%";
+      opacity.setAttribute("aria-valuetext", output.textContent);
+    }
+    opacity.addEventListener("input", () => {
+      block.backgroundOpacity = Number(opacity.value) / 100;
+      syncOpacity();
+      updateMediaCard(card, block);
+      markDirty();
+    });
+    syncOpacity();
+    return el("div", {}, [title, el("label", { className: "field" }, [
+      el("span", { text: "Background opacity" }), el("span", { className: "media-opacity" }, [opacity, output]),
+    ])]);
   }
 
   function drawInspector() {
@@ -400,11 +633,13 @@ export function attachEditor(page, preview, panel, {
     const block = selected();
     inspector.replaceChildren();
     if (!block) return;
-    const headings = { image: "Selected image", text: "Selected text", social: "Social media" };
+    const headings = { image: "Selected image", text: "Selected text", social: "Social media", audio: "Audio", video: "Video" };
     inspector.append(el("h3", { text: headings[block.type] }));
     const selectedElement = blockElement(block);
     if (block.type === "social") {
       inspector.append(socialControls(block));
+    } else if (isMedia(block)) {
+      inspector.append(mediaControls(block, selectedElement));
     } else if (block.type === "image") {
       inspector.append(inputField("Alt text", block.alt, value => {
         block.alt = value;
@@ -444,7 +679,7 @@ export function attachEditor(page, preview, panel, {
         markDirty();
       }, { multiline: true, maxlength: 3600, rows: 4, "data-editor-text": "" }));
     }
-    if (block.type !== "social") inspector.append(appearanceInspector(block, selectedElement, markDirty));
+    if (block.type === "image" || block.type === "text") inspector.append(appearanceInspector(block, selectedElement, markDirty));
     const remove = el("button", { type: "button", className: "secondary", text: "Remove block" });
     remove.addEventListener("click", () => removeBlock(block));
     inspector.append(remove);
@@ -539,7 +774,7 @@ export function attachEditor(page, preview, panel, {
     element.dataset.block = block.id;
     element.tabIndex = 0;
     element.setAttribute("role", "option");
-    const label = block.type === "social" ? socialProfileName(block) :
+    const label = isMedia(block) ? mediaName(block) : block.type === "social" ? socialProfileName(block) :
       block.type === "image" ? (block.alt ? "Image: " + block.alt : "Image") : "Text block";
     element.setAttribute("aria-label", label);
     element.setAttribute("aria-selected", String(selectedId === block.id));
@@ -547,7 +782,7 @@ export function attachEditor(page, preview, panel, {
     element.append(handle);
     element.addEventListener("focus", () => selectBlock(element, block));
     element.addEventListener("contextmenu", event => {
-      if (!event.target.closest(".inline-text")) openBlockMenu(event, element, block);
+      if (!event.target.closest(".inline-text, .media-controls")) openBlockMenu(event, element, block);
     });
     element.addEventListener("dblclick", event => {
       if (block.type === "text" && !event.target.closest(".inline-text, .resize-handle")) {
@@ -555,7 +790,7 @@ export function attachEditor(page, preview, panel, {
       }
     });
     element.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || event.target.closest(".inline-text")) return;
+      if (event.button !== 0 || event.target.closest(".inline-text, .media-controls :is(button, input, label)")) return;
       event.preventDefault();
       element.focus({ preventScroll: true });
       selectBlock(element, block);
@@ -679,10 +914,46 @@ export function attachEditor(page, preview, panel, {
     trackUpload(task);
   });
 
+  function mediaUpload(kind) {
+    const accept = kind === "audio" ? ".mp3,.mp4,audio/mpeg,audio/mp4,video/mp4" : ".mp4,video/mp4";
+    const input = el("input", { type: "file", accept, hidden: "" });
+    const button = el("button", { type: "button", className: "secondary", text: "Upload " + kind });
+    button.addEventListener("click", () => input.click());
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      input.value = "";
+      if (!file) return;
+      if (page.blocks.length >= 18) {
+        status.textContent = "This page can hold up to 18 blocks.";
+        return;
+      }
+      button.disabled = true;
+      status.textContent = "Uploading " + kind + "…";
+      const title = file.name.replace(/\.[^\.]+$/, "").slice(0, mediaTitleLength);
+      const task = uploadMedia(file, kind, progress => {
+        status.textContent = progress === 100 ? "Saving " + kind + "…" : "Uploading " + kind + "… " + progress + "%";
+      }).then(src => {
+        status.textContent = "";
+        const offset = page.blocks.filter(block => block.type === kind).length % 4;
+        const box = kind === "audio"
+          ? { x: 22 + offset * 2, y: offset % 2 ? 15 + offset * 3 : 72 - offset * 2, w: 56, h: 12 }
+          : { x: 20 + offset * 3, y: 27 + offset * 3, w: 60, h: 42 };
+        addBlock(kind, { title, src, box });
+      }).catch(error => {
+        status.textContent = error.message;
+        if (!panel.isConnected) return error.message;
+      }).finally(() => {
+        button.disabled = false;
+      });
+      trackUpload(task);
+    });
+    return [button, input];
+  }
+
   const addSocial = el("button", { type: "button", className: "secondary", text: "Add social media" });
   addSocial.addEventListener("click", () => {
     const offset = page.blocks.filter(block => block.type === "social").length % 4 * 5;
-    addBlock("social", { platform: "instagram", box: { x: 20 + offset, y: 29 + offset, w: 60, h: 36 } });
+    addBlock("social", { platform: "instagram", instagramEmbed: true, box: { x: 20 + offset, y: 29 + offset, w: 60, h: 36 } });
   });
 
   const deleteButton = onDelete && el("button", {
@@ -696,7 +967,7 @@ export function attachEditor(page, preview, panel, {
     ...(page.id === ROOT ? [] : [sizeField("size", isMoon ? "Moon size inside parent orbit" : "Satellite size", defaultSize, "Use default size")]),
     ...(isMoon ? [sizeField("homeSize", "Moon size on home map", defaultHomeSize, "Use default home size")] : []),
     pageDetails,
-    el("div", { className: "toolbar" }, [addText, uploadButton, addSocial, upload]),
+    el("div", { className: "toolbar" }, [addText, uploadButton, ...mediaUpload("audio"), ...mediaUpload("video"), addSocial, upload]),
     blockControls,
     inspector,
     el("p", { className: "editor-help", text: "Double-click a text box to type in it. Press Space with no selection to toggle editing borders." }),

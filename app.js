@@ -9,6 +9,7 @@ import { configuredOrbitTrack, dragOrbitTrack, sharedOrbitDistances } from "./or
 import { orbitAxes, viewPoint, viewRect, viewSize } from "./view-geometry.js";
 import { placeMoon } from "./moon-layout.js";
 import { requestAtlas } from "./api.js";
+import { addGalaxyStars } from "./galaxy-stars.js";
 
 const byId = id => document.getElementById(id);
 const satelliteViewCaption = "Satellite View";
@@ -29,7 +30,7 @@ let previewSettings = null;
 let previewOrbitTracks = null;
 let signedIn = false;
 let editing = false;
-let editorEvents;
+let detailEvents;
 let orbits = [];
 let orbitSize = viewSize();
 let geometry = { x: 0, y: 0, centerDiameter: 0, maxSatellite: 0 };
@@ -51,6 +52,7 @@ const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 const isMoving = () => !motionPreference.matches;
 const effects = createEffects(byId("deep-sky"), byId("sky"), byId("pointer-sky"), currentSettings, isMoving);
 const skyLayers = [document.querySelector(".galaxy"), byId("deep-sky"), byId("sky")];
+addGalaxyStars(skyLayers[0]);
 const cameraDuration = 640;
 const cameraEasing = "cubic-bezier(.24,.66,.30,1)";
 const neutralCamera = "translate(0px, 0px) scale(1)";
@@ -706,8 +708,9 @@ function confirmSatelliteDeletion(page) {
 }
 
 function renderDetail(start = null) {
-  editorEvents?.abort();
+  detailEvents?.abort();
   clearCamera();
+  detailEvents = new AbortController();
   const page = findPage(detailId);
   const theme = getThemes(page);
   const label = makeOrbitLabel(page, "planet-name");
@@ -723,15 +726,15 @@ function renderDetail(start = null) {
     const inspector = el("aside", { className: "orbit-editor", "aria-label": "Page editor" });
     ui.detail.append(inspector);
     const satellite = page.id !== ROOT;
-    editorEvents = new AbortController();
     attachEditor(page, content, inspector, {
-      signal: editorEvents.signal,
+      signal: detailEvents.signal,
       defaultSize: defaultBodySize(page),
       defaultHomeSize: defaults.homeMoonSize,
       lineField: satellite ? satelliteLineField(page) : null,
       onDelete: satellite ? () => confirmSatelliteDeletion(page) : null,
       trackUpload,
       loadDiscordProfile: invite => api("discord", { method: "POST", body: { invite } }),
+      connectDiscord: body => api("discord-connect", { method: "POST", body }),
       storeImage: async src => (await api("images", { method: "POST", body: { src } })).src,
       onChange: (sizeChanged, colorChanged) => {
         content.setAttribute("aria-label", page.name);
@@ -745,7 +748,7 @@ function renderDetail(start = null) {
       },
     });
   } else {
-    content.append(makeSlide(page, { openImageLink }));
+    content.append(makeSlide(page, { openImageLink, signal: detailEvents.signal }));
   }
   ui.detail.hidden = false;
   ui.universe.inert = true;
@@ -769,7 +772,7 @@ function renderDetail(start = null) {
 }
 
 function hideDetail() {
-  editorEvents?.abort();
+  detailEvents?.abort();
   clearCamera();
   ui.detail.hidden = true;
   ui.detail.replaceChildren();

@@ -1,9 +1,10 @@
 import { upgradeState } from "./model.js";
-import { validState } from "./netlify/state-validation.js";
+import { mediaMaxBytes, mediaPartBytes, validState } from "./netlify/state-validation.js";
 
 let editorSession = null;
 let pendingWrite = Promise.resolve();
 const imagePreviews = new Map();
+const mediaPreviews = new Map();
 const sessionPattern = /^\d{10,12}\.[a-f0-9]{32}\.[a-f0-9]{64}$/;
 const json = (body, status = 200) => Response.json(body, { status });
 
@@ -28,6 +29,67 @@ function checkedState(value) {
 
 export function imageSource(source) {
   return imagePreviews.get(source) ?? source;
+}
+
+export function mediaSource(source) {
+  return mediaPreviews.get(source) ?? source;
+}
+
+const profiles = new Map();
+
+export function readSyncedDiscordProfile(id) {
+  const saved = profiles.get(id);
+  if (saved?.expires > Date.now()) return saved.promise;
+  const promise = (async () => {
+    const host = await editorService();
+    const response = await fetch(host + "/atlas-api/discord-profile?id=" + encodeURIComponent(id), {
+      credentials: "omit", redirect: "error",
+    });
+    return response.ok ? response.json() : null;
+  })().catch(() => null);
+  profiles.set(id, { promise, expires: Date.now() + 60_000 });
+  return promise;
+}
+
+export function clearSyncedDiscordProfile(id) {
+  profiles.delete(id);
+}
+
+function encodedPart(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(reader.result.split(",")[1]), { once: true });
+    reader.addEventListener("error", () => reject(new Error("Atlas could not read this file.")), { once: true });
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function uploadMedia(file, kind, onProgress) {
+  const extension = file.name.split(".").at(-1).toLowerCase();
+  if (!(extension === "mp4" || (kind === "audio" && extension === "mp3"))) {
+    throw new Error(kind === "audio" ? "Choose an MP3 or MP4." : "Choose an MP4 video.");
+  }
+  if (!file.size || file.size > mediaMaxBytes) throw new Error("Choose a file up to 20 MB.");
+  async function send(body) {
+    const response = await requestAtlas("media", { method: "POST", body });
+    const result = await response.json().catch(() => null);
+    if (!result || !response.ok) throw new Error(result?.error ?? "Atlas could not upload this file.");
+    return result;
+  }
+  const parts = [];
+  for (let offset = 0; offset < file.size; offset += mediaPartBytes) {
+    const end = Math.min(offset + mediaPartBytes, file.size);
+    const content = await encodedPart(file.slice(offset, end));
+    const result = await send({ action: "part", content });
+    parts.push(result.part);
+    onProgress?.(Math.round(100 * end / file.size));
+  }
+  const { src } = await send({ action: "finish", extension, parts });
+  if (!mediaPreviews.has(src)) {
+    const mime = extension === "mp3" ? "audio/mpeg" : kind === "audio" ? "audio/mp4" : "video/mp4";
+    mediaPreviews.set(src, URL.createObjectURL(file.slice(0, file.size, mime)));
+  }
+  return src;
 }
 
 async function unlock(body) {
@@ -74,12 +136,12 @@ export async function requestAtlas(resource, { method = "GET", body } = {}) {
       return json({ state: checkedState(await response.json()), revision: "seed", signedIn: false });
     }
     if (resource === "unlock" && method === "POST") return await unlock(body);
-    if (resource === "discord" && method === "POST") {
+    if (["discord", "discord-connect"].includes(resource) && method === "POST") {
       const session = editorSession;
       if (!session) return json({ error: "Open Settings and enter your editor password." }, 401);
       return await write(resource, method, body, session);
     }
-    if ((resource === "state" && method === "PUT") || (resource === "images" && method === "POST")) {
+    if ((resource === "state" && method === "PUT") || (["images", "media"].includes(resource) && method === "POST")) {
       const session = editorSession;
       if (!session) return json({ error: "Open Settings and enter your editor password." }, 401);
       const task = pendingWrite.then(() => write(resource, method, body, session));
