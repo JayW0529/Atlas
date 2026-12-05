@@ -3,7 +3,7 @@
   "settings": {
     "color": "#cbb1ff",
     "intensity": 1,
-    "starSize": 1.1,
+    "starSize": 0.91,
     "satelliteSize": 0.57,
     "homeMoonSize": 0.57,
     "moonSize": 0.57,
@@ -109,6 +109,10 @@
         {
           "distance": 0.83,
           "speed": 1.5
+        },
+        {
+          "distance": 0.5061593029637761,
+          "speed": 1
         }
       ]
     },
@@ -314,11 +318,13 @@
         }
       ],
       "orbit": {
-        "distance": 0.83
+        "distance": 0.5061593029637761,
+        "angle": 1.355246421281075
       },
       "orbitLabel": {
         "icon": "contact"
-      }
+      },
+      "size": 0.6
     },
     {
       "id": "5961f1f4-e114-422f-bf56-f4ed5635724d",
