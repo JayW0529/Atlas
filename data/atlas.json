@@ -18,7 +18,8 @@
       "name": "Demo",
       "theme": 4,
       "orbitLabel": {
-        "caption": ""
+        "caption": "",
+        "icon": "moon"
       },
       "blocks": []
     },
