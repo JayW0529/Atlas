@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080815">
+  <meta name="description" content="Explore an interactive personal portfolio through a living system of stars and satellites.">
+  <title>Atlas — Personal Orbit</title>
+  <link rel="icon" href="./assets/orbit.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="galaxy" aria-hidden="true">
+    <span class="galaxy-mist"></span>
+    <div class="galaxy-radiance">
+      <span class="nebula-glow glow-violet"></span>
+      <span class="nebula-glow glow-rose"></span>
+      <span class="nebula-glow glow-blue"></span>
+    </div>
+  </div>
+  <canvas id="deep-sky" aria-hidden="true"></canvas>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="shell">
+    <main class="universe" id="universe">
+      <section class="orbit-map" id="orbit-map" aria-label="Interactive orbit map">
+        <svg id="orbit-tracks" class="orbit-tracks" aria-hidden="true"></svg>
+        <div id="bodies"></div>
+      </section>
+    </main>
+    <button class="icon-button minimize corner-back" id="back" type="button" aria-label="Back one level" title="Back one level (Esc)" hidden></button>
+    <button class="icon-button corner-settings" id="settings" type="button" aria-label="Settings" title="Settings"></button>
+    <div class="admin-tools" id="admin-tools" hidden>
+      <span id="admin-status" role="status">Edit Mode</span>
+      <button class="secondary" id="done-editing" type="button">Done</button>
+    </div>
+  </div>
+  <div id="detail" class="detail" hidden></div>
+  <canvas id="pointer-sky" aria-hidden="true"></canvas>
+  <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title"></dialog>
+  <dialog id="image-link-dialog" class="link-dialog" aria-labelledby="image-link-title" aria-describedby="image-link-destination">
+    <div class="dialog-inner">
+      <div class="dialog-heading"><h2 id="image-link-title">Open external website?</h2></div>
+      <p class="link-destination" id="image-link-destination"></p>
+      <form class="form-actions" method="dialog">
+        <button class="secondary" type="submit" autofocus>Cancel</button>
+        <a class="primary" id="image-link-confirm" target="_blank" rel="noopener noreferrer">Open website</a>
+      </form>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>Enable JavaScript to explore the Atlas orbit map.</noscript>
+</body>
+</html>

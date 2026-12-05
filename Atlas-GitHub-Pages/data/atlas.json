@@ -1,0 +1,26 @@
+{
+  "canvas": "circle",
+  "settings": {
+    "color": "#cbb1ff",
+    "intensity": 1,
+    "starSize": 1,
+    "satelliteSize": 0.57,
+    "homeMoonSize": 0.57,
+    "moonSize": 0.57,
+    "spacing": 1,
+    "speed": 1,
+    "moonSpeed": 1.5
+  },
+  "pages": [
+    {
+      "id": "atlas",
+      "parent": null,
+      "name": "Demo",
+      "theme": 4,
+      "orbitLabel": {
+        "caption": ""
+      },
+      "blocks": []
+    }
+  ]
+}
