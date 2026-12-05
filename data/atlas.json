@@ -227,18 +227,6 @@
           "src": "./assets/uploads/a755ca069e45c0d4570f15d2d84cf6bbf8ae8c05c2f061830a06533329f0e5cb.webp",
           "alt": "",
           "fit": "cover"
-        },
-        {
-          "id": "05ebc6c2-4e35-4615-b0a4-ad92aa8ca344",
-          "type": "social",
-          "box": {
-            "x": 25,
-            "y": 34,
-            "w": 60,
-            "h": 36
-          },
-          "platform": "instagram",
-          "instagramEmbed": true
         }
       ],
       "orbit": {
